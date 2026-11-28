@@ -1,0 +1,4 @@
+lex_group,n,median_len,share_english,share_arabic,share_mixed
+distress_lexicon,631,131.0000,0.5024,0.4120,0.0856
+loneliness_lexicon,618,141.0000,0.3204,0.5922,0.0874
+other,29414,56.0000,0.6752,0.2324,0.0924

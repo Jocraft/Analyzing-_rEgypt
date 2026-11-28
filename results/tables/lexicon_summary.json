@@ -1,0 +1,24 @@
+{
+  "lex_L_core": {
+    "posts": 618,
+    "comments": 5752
+  },
+  "lex_L_broad": {
+    "posts": 903,
+    "comments": 8014
+  },
+  "lex_D_core": {
+    "posts": 728,
+    "comments": 7355
+  },
+  "lex_D_broad": {
+    "posts": 1219,
+    "comments": 10239
+  },
+  "lex_any_core": {
+    "posts": 1249,
+    "comments": 12890
+  },
+  "n_posts_corpus": 30663,
+  "n_comments_corpus": 885369
+}

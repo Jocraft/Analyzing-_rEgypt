@@ -1,0 +1,49 @@
+id,category,tier,form,source,gloss,posts_matched,comments_matched
+L01,loneliness,core,en,seed,lonely / loneliness (incl. common misspellings),94,493
+L02,loneliness,core,en,seed,feel(ing) alone / so alone / all alone,33,112
+L03,loneliness,core,en,seed,no one to talk to,8,11
+L04,loneliness,core,en,seed,no friends / don't have friends,44,125
+L05,loneliness,core,en,seed,no one cares / understands,19,555
+L06,loneliness,core,en,seed,no social life / socially isolated,5,100
+L07,loneliness,core,en,seed,feel invisible / left out / isolated,12,44
+L08,loneliness,broad,en,seed,isolation (also political / COVID senses),36,544
+L09,loneliness,broad,en,seed,making friends (friend-seeking),131,712
+L10,loneliness,broad,en,seed,alone (any sense),426,5093
+L11,loneliness,core,ar,seed,وحيد / وحيدة (lonely; also a male name),291,3714
+L12,loneliness,core,ar,seed,my loneliness / feeling of loneliness,24,93
+L13,loneliness,core,ar,seed,I have no one / no friends,63,54
+L14,loneliness,core,ar,seed,no one talks to / understands / is with me,17,129
+L15,loneliness,core,ar,seed,I feel (that I'm) alone,3,6
+L16,loneliness,core,ar,seed,can't find anyone / friends,21,55
+L17,loneliness,broad,ar,seed,isolated / isolation / introvert,49,233
+L18,loneliness,broad,ar,seed,by myself,169,454
+L19,loneliness,core,az,seed,wa7eed (lonely),3,25
+L20,loneliness,core,az,seed,maleesh 7ad / ma3andeesh so7ab (I have no one / no friends),1,0
+L21,loneliness,core,az,seed,no one talks to / understands / is with me,0,0
+L22,loneliness,broad,az,seed,"lewa7dy (by myself), mon3azel (isolated)",0,4
+D01,distress,core,en,seed,depressed / depression,175,1549
+D02,distress,core,en,seed,suicidal ideation / self-harm,116,1619
+D03,distress,core,en,seed,hopeless / worthless / panic attack / breakdown,99,1650
+D04,distress,core,en,seed,can't take it anymore / tired of life,33,244
+D05,distress,core,en,seed,crying every night,1,42
+D06,distress,broad,en,seed,anxiety / burnout / mental health / struggling,418,4277
+D07,distress,broad,en,seed,therapy / psychiatrist (help-seeking),235,2043
+D08,distress,core,ar,seed,depression / depressed,133,776
+D09,distress,core,ar,seed,"m5no2 (suffocated, fed up)",57,177
+D10,distress,core,ar,seed,psychologically exhausted / my mental state,18,63
+D11,distress,core,ar,seed,suicide / want to die,54,522
+D12,distress,core,ar,seed,despair / panic attacks / can't go on,72,409
+D13,distress,broad,ar,seed,bored-fed-up / anxiety / sad / crying / broken,324,1548
+D14,distress,broad,ar,seed,"psychiatrist / psychological (help-seeking, topic)",190,1525
+D15,distress,core,az,seed,mekta2eb / ekte2ab (depressed / depression),0,3
+D16,distress,core,az,seed,"m5no2 (suffocated, fed up)",0,0
+D17,distress,core,az,seed,ta3ban nafseyan / 3ayez amoot / ente7ar,0,0
+D18,distress,broad,az,seed,zah2an (fed up) / 2al2an (anxious) / ba3ayat (crying),2,11
+L23,loneliness,core,en,expansion,don't belong / I have no one,35,222
+L24,loneliness,broad,en,expansion,introvert / socializing,95,704
+L25,loneliness,core,ar,expansion,someone to talk to / no friendships,23,80
+L26,loneliness,broad,ar,expansion,loneliness (also: unit),75,464
+D19,distress,core,en,expansion,I'm a failure / useless / a burden,5,20
+D20,distress,broad,en,expansion,vent / insomnia / diagnoses,155,960
+D21,distress,core,ar,expansion,I'm a failure / tired of life / can't bear it,69,642
+D22,distress,broad,ar,expansion,psychiatric medication / death,47,582

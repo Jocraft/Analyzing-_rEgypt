@@ -1,0 +1,169 @@
+"""Stage 8: figures, drawn only from the tables in results/tables/ (so every plotted number is on file)."""
+from __future__ import annotations
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from .paths import FIGURES, TABLES
+
+# Reference palette (dataviz skill): first three categorical slots + neutral gray for the reference group.
+C1, C2, C3 = "#257de0", "#f47230", "#00b894"
+NEUTRAL = "#8a8a8a"
+TEXT, TEXT2, GRID = "#191919", "#666666", "#e6e6e6"
+LABEL_COLORS = {"loneliness": C1, "other_distress": C2, "neither": NEUTRAL,
+                "loneliness_lexicon": C1, "distress_lexicon": C2, "other": NEUTRAL}
+LABEL_NAMES = {"loneliness": "Loneliness", "other_distress": "Other distress", "neither": "Neither",
+               "loneliness_lexicon": "Loneliness lexicon hit", "distress_lexicon": "Distress lexicon hit (no loneliness hit)",
+               "other": "No core lexicon hit"}
+METRIC_NAMES = {"mixed_any": "Mixes 2+ languages\n(>= 1 token each)", "mixed_2tok": "Mixes 2+ languages\n(>= 2 tokens each)",
+                "has_ar": "Contains Arabic script", "has_az": "Contains Arabizi\n(noisy measure)"}
+
+
+def _style(ax):
+    ax.spines[["top", "right", "left"]].set_visible(False)
+    ax.spines["bottom"].set_color(GRID)
+    ax.tick_params(colors=TEXT2, labelsize=9, length=0)
+    ax.grid(axis="x", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+
+
+def fig_cs(table: str, groups: list[str], title: str, subtitle: str, out: str):
+    df = pd.read_csv(TABLES / table)
+    metrics = [m for m in METRIC_NAMES if m in set(df["metric"])]
+    fig, ax = plt.subplots(figsize=(7.6, 0.95 * len(metrics) + 1.6), dpi=200)
+    off = np.linspace(-0.22, 0.22, len(groups))
+    for gi, g in enumerate(groups):
+        d = df[df["group"] == g].set_index("metric").reindex(metrics)
+        y = np.arange(len(metrics)) + off[gi]
+        ax.errorbar(d["mean"] * 100, y, xerr=[(d["mean"] - d["ci_low"]) * 100, (d["ci_high"] - d["mean"]) * 100],
+                    fmt="o", ms=6, color=LABEL_COLORS[g], ecolor=LABEL_COLORS[g], elinewidth=1.6, capsize=0,
+                    mec="white", mew=1.2, label=f"{LABEL_NAMES[g]} (n={int(d['n'].iloc[0]):,})")
+    ax.set_yticks(np.arange(len(metrics)), [METRIC_NAMES[m] for m in metrics], color=TEXT, fontsize=9)
+    ax.invert_yaxis()
+    ax.set_xlabel("% of posts (95% CI)", color=TEXT2, fontsize=9)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    _style(ax)
+    ax.legend(frameon=False, fontsize=8.5, loc="lower right", labelcolor=TEXT)
+    fig.suptitle(title, x=0.02, ha="left", fontsize=11.5, color=TEXT, fontweight="bold")
+    ax.set_title(subtitle, loc="left", fontsize=8.5, color=TEXT2)
+    fig.tight_layout()
+    fig.savefig(FIGURES / out, facecolor="white")
+    plt.close(fig)
+
+
+def fig_model_gap():
+    p = TABLES / "model_gap_metrics.csv"
+    if not p.exists():
+        return
+    m = pd.read_csv(p)
+    refs = list(dict.fromkeys(m["reference"]))
+    ref = next((r for r in refs if r.startswith("gold")), refs[0])
+    m = m[m["reference"] == ref]
+    systems = [("EN", "English emotion model", C1), ("AR", "Arabic sentiment model", C2), ("ROUTED", "Routed by script", C3)]
+    groups = ["English", "Arabic", "Mixed/Arabizi"]
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.6), dpi=200, sharey=False)
+    for ax, metric, lab in [(axes[0], "recall", "Recall on distress posts"), (axes[1], "auc", "ROC-AUC (threshold-free)")]:
+        off = np.linspace(-0.2, 0.2, len(systems))
+        for si, (s, name, col) in enumerate(systems):
+            d = m[m["metric"] == f"{s}_{metric}"].set_index("lang_group").reindex(groups)
+            x = np.arange(len(groups)) + off[si]
+            ax.errorbar(x, d["estimate"], yerr=[d["estimate"] - d["ci_low"], d["ci_high"] - d["estimate"]],
+                        fmt="o", ms=6, color=col, elinewidth=1.6, capsize=0, mec="white", mew=1.2, label=name)
+        n_pos = m[m["metric"] == "EN_recall"].set_index("lang_group").reindex(groups)["n_pos"]
+        ax.set_xticks(range(len(groups)), [f"{g}\n(distress n={int(k)})" for g, k in zip(groups, n_pos)], fontsize=8.5, color=TEXT)
+        ax.set_ylim(0, 1.02)
+        if metric == "auc":
+            ax.axhline(0.5, color=TEXT2, lw=0.8, ls=(0, (3, 3)))
+            ax.text(2.45, 0.51, "chance", fontsize=7.5, color=TEXT2, ha="right", va="bottom")
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.spines[["left", "bottom"]].set_color(GRID)
+        ax.tick_params(colors=TEXT2, labelsize=8.5, length=0)
+        ax.grid(axis="y", color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        ax.set_title(lab, loc="left", fontsize=9.5, color=TEXT)
+    axes[0].legend(frameon=False, fontsize=8, loc="lower left", labelcolor=TEXT)
+    fig.suptitle("Off-the-shelf classifiers by language of the post", x=0.01, ha="left", fontsize=11.5,
+                 color=TEXT, fontweight="bold")
+    fig.text(0.01, 0.005, f"Reference labels: {ref}. Bars: 95% stratified-bootstrap CIs.", fontsize=7.5, color=TEXT2)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(FIGURES / "fig2_model_gap.png", facecolor="white")
+    plt.close(fig)
+
+
+def fig_trends():
+    p = TABLES / "A_yearly_shares.csv"
+    if not p.exists():
+        return
+    y = pd.read_csv(p)
+    y = y[(y["year"] >= 2013) & (y["n"] >= 250)]
+    fig, ax = plt.subplots(figsize=(7.6, 3.4), dpi=200)
+    for g, col, name in [("loneliness_lexicon", C1, "Loneliness lexicon (core)"), ("distress_lexicon", C2, "Distress lexicon (core)")]:
+        d = y[y["group"] == g]
+        ax.fill_between(d["year"], d["ci_low"] * 100, d["ci_high"] * 100, color=col, alpha=0.15, lw=0)
+        ax.plot(d["year"], d["share"] * 100, color=col, lw=2, marker="o", ms=4.5, mec="white", mew=1, label=name)
+    ax.axvline(2020, color=TEXT2, lw=0.8, ls=(0, (3, 3)))
+    ax.text(2020.1, ax.get_ylim()[1] * 0.95, "2020", fontsize=7.5, color=TEXT2, va="top")
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.1f}%"))
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.spines[["left", "bottom"]].set_color(GRID)
+    ax.tick_params(colors=TEXT2, labelsize=8.5, length=0)
+    ax.grid(axis="y", color=GRID, lw=0.8)
+    ax.legend(frameon=False, fontsize=8.5, loc="upper left", labelcolor=TEXT)
+    ns = y[y["group"] == "loneliness_lexicon"][["year", "n"]]
+    ax.set_xticks(ns["year"], [f"{a}\n{b:,}" for a, b in zip(ns["year"], ns["n"])], fontsize=7.5)
+    ax.set_ylabel("% of text posts", color=TEXT2, fontsize=9)
+    fig.suptitle("Share of r/Egypt text posts matching the core lexicons, by year", x=0.01, ha="left",
+                 fontsize=11.5, color=TEXT, fontweight="bold")
+    ax.set_title("Lexicon-defined (not validated per year); second tick row = posts with text that year. Bands: Wilson 95% CI.",
+                 loc="left", fontsize=7.5, color=TEXT2)
+    fig.tight_layout()
+    fig.savefig(FIGURES / "fig3_yearly_lexicon_shares.png", facecolor="white")
+    plt.close(fig)
+
+
+def fig_themes():
+    p = TABLES / "B_themes.csv"
+    if not p.exists():
+        return
+    t = pd.read_csv(p)
+    t = t[t["label"] == "loneliness"].sort_values("share")
+    t = t[t["share"] >= 0.03]
+    if t.empty:
+        return
+    fig, ax = plt.subplots(figsize=(7.2, 0.32 * len(t) + 1.4), dpi=200)
+    ax.barh(t["theme"].str.replace("_", " "), t["share"] * 100, color=C1, height=0.55)
+    ax.errorbar(t["share"] * 100, np.arange(len(t)), xerr=[(t["share"] - t["ci_low"]) * 100, (t["ci_high"] - t["share"]) * 100],
+                fmt="none", ecolor=TEXT2, elinewidth=1)
+    _style(ax)
+    ax.tick_params(axis="y", colors=TEXT)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    n = int(t["n_posts"].iloc[0])
+    fig.suptitle("Life domains mentioned in loneliness posts", x=0.01, ha="left", fontsize=11.5, color=TEXT, fontweight="bold")
+    ax.set_title(f"LLM-assisted theme tags (unvalidated), n={n} loneliness posts, weighted; 95% CI", loc="left", fontsize=8, color=TEXT2)
+    fig.tight_layout()
+    fig.savefig(FIGURES / "fig4_loneliness_themes.png", facecolor="white")
+    plt.close(fig)
+
+
+def main():
+    if (TABLES / "B_cs_by_llm_label.csv").exists():
+        fig_cs("B_cs_by_llm_label.csv", ["loneliness", "other_distress", "neither"],
+               "Code-switching in loneliness / distress posts vs other posts",
+               "r/Egypt text posts; LLM-assisted labels on a stratified sample, weighted to the corpus",
+               "fig1_codeswitching_by_label.png")
+    fig_cs("A_cs_by_lexicon_group.csv", ["loneliness_lexicon", "distress_lexicon", "other"],
+           "Code-switching by lexicon group (all text posts)",
+           "Groups defined by the trilingual lexicon only; author-cluster bootstrap 95% CIs",
+           "figA_codeswitching_by_lexicon_group.png")
+    fig_model_gap()
+    fig_trends()
+    fig_themes()
+    print("figures written:", sorted(p.name for p in FIGURES.glob("*.png")))
+
+
+if __name__ == "__main__":
+    main()

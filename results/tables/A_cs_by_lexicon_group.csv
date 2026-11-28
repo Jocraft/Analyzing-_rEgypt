@@ -1,0 +1,16 @@
+metric,group,n,mean,ci_low,ci_high,diff_vs_ref,diff_ci_low,diff_ci_high,p_boot_two_sided,ref
+mixed_any,other,29414,0.1997,0.1942,0.2056,,,,,other
+mixed_any,distress_lexicon,631,0.3265,0.2887,0.3612,0.1267,0.0880,0.1627,0.0000,other
+mixed_any,loneliness_lexicon,618,0.3447,0.3041,0.3829,0.1449,0.1065,0.1814,0.0000,other
+mixed_2tok,other,29414,0.1435,0.1384,0.1487,,,,,other
+mixed_2tok,distress_lexicon,631,0.2314,0.1988,0.2629,0.0879,0.0559,0.1206,0.0000,other
+mixed_2tok,loneliness_lexicon,618,0.2783,0.2425,0.3123,0.1348,0.0978,0.1680,0.0000,other
+has_ar,other,29414,0.3322,0.3207,0.3445,,,,,other
+has_ar,distress_lexicon,631,0.5325,0.4908,0.5712,0.2003,0.1610,0.2373,0.0000,other
+has_ar,loneliness_lexicon,618,0.6942,0.6543,0.7323,0.3620,0.3217,0.3973,0.0000,other
+has_az,other,29414,0.0667,0.0630,0.0704,,,,,other
+has_az,distress_lexicon,631,0.0967,0.0758,0.1205,0.0300,0.0097,0.0532,0.0040,other
+has_az,loneliness_lexicon,618,0.0615,0.0431,0.0818,-0.0052,-0.0235,0.0146,0.6560,other
+switch_per100,other,29414,1.1606,1.1156,1.2129,,,,,other
+switch_per100,distress_lexicon,631,0.9274,0.7510,1.1233,-0.2332,-0.4104,-0.0319,0.0180,other
+switch_per100,loneliness_lexicon,618,0.8386,0.6794,1.0008,-0.3220,-0.4882,-0.1571,0.0000,other

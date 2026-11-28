@@ -72,10 +72,33 @@ class Lexicon:
         return out
 
 
+_LX = None
+
+
+def _match_chunk(texts: list[str]) -> list[dict]:
+    global _LX
+    if _LX is None:
+        _LX = Lexicon()
+    return [_LX.flags(_LX.match(t)) for t in texts]
+
+
+def _flags_parallel(texts: list[str], procs: int = 8, chunk: int = 5000) -> pd.DataFrame:
+    from multiprocessing import Pool
+    parts = [texts[i:i + chunk] for i in range(0, len(texts), chunk)]
+    with Pool(procs) as pool:
+        res = pool.map(_match_chunk, parts)
+    return pd.DataFrame([r for part in res for r in part])
+
+
+def _entry_counts(ids: pd.Series) -> pd.Series:
+    return ids[ids != ""].str.split(",").explode().value_counts()
+
+
 def match_all():
     lx = Lexicon()
     sub = pd.read_parquet(PROCESSED / "submissions_tagged.parquet")
-    f = pd.DataFrame([lx.flags(lx.match(t)) for t in sub["text"]], index=sub.index)
+    f = _flags_parallel(sub["text"].tolist())
+    f.index = sub.index
     sub = sub.drop(columns=[c for c in f.columns if c in sub.columns]).join(f)
     sub.to_parquet(PROCESSED / "submissions_tagged.parquet", index=False)
 
@@ -83,19 +106,18 @@ def match_all():
     com = com[(com["body_status"] == "available") & ~com["is_bot"]]
     ct = pd.read_parquet(PROCESSED / "comments_tagged.parquet")
     body = com.set_index("id")["body"]
-    cf = pd.DataFrame([lx.flags(lx.match(t)) for t in body.reindex(ct["id"]).fillna("")], index=ct.index)
+    cf = _flags_parallel(body.reindex(ct["id"]).fillna("").tolist())
+    cf.index = ct.index
     ct = ct.drop(columns=[c for c in cf.columns if c in ct.columns]).join(cf)
     ct.to_parquet(PROCESSED / "comments_tagged.parquet", index=False)
 
-    # Aggregate hit rates per lexicon entry (no text).
+    # Aggregate hit counts per lexicon entry (no text).
     c = sub[sub["in_corpus"]]
-    rows = []
-    for r in lx.lex.itertuples():
-        hit_s = c["lex_ids"].str.split(",").apply(lambda x: r.id in x)
-        hit_c = ct.loc[ct["in_corpus"], "lex_ids"].str.split(",").apply(lambda x: r.id in x)
-        rows.append(dict(id=r.id, category=r.category, tier=r.tier, form=r.form, gloss=r.gloss,
-                         posts_matched=int(hit_s.sum()), comments_matched=int(hit_c.sum())))
-    pd.DataFrame(rows).to_csv(TABLES / "lexicon_hits.csv", index=False)
+    hs, hc = _entry_counts(c["lex_ids"]), _entry_counts(ct.loc[ct["in_corpus"], "lex_ids"])
+    tab = lx.lex[["id", "category", "tier", "form", "source", "gloss"]].copy()
+    tab["posts_matched"] = tab["id"].map(hs).fillna(0).astype(int)
+    tab["comments_matched"] = tab["id"].map(hc).fillna(0).astype(int)
+    tab.to_csv(TABLES / "lexicon_hits.csv", index=False)
     summary = {k: dict(posts=int(c[k].sum()), comments=int(ct.loc[ct["in_corpus"], k].sum()))
                for k in ["lex_L_core", "lex_L_broad", "lex_D_core", "lex_D_broad", "lex_any_core"]}
     summary["n_posts_corpus"] = int(len(c))
@@ -132,7 +154,9 @@ def expand(top: int = 120, min_docs: int = 20):
         res = log_odds_dirichlet(c1, c2, prior)
         res["script"] = np.where(res["word"].str.contains(f"[{AR}]"), "arabic", "latin")
         out[cat] = res
-        res.groupby("script").head(top).to_csv(TABLES / f"lexicon_expansion_candidates_{cat}.csv", index=False)
+        from .privacy import drop_usernames
+        drop_usernames(res.groupby("script").head(top)).to_csv(
+            TABLES / f"lexicon_expansion_candidates_{cat}.csv", index=False, float_format="%.3f")
     return out
 
 

@@ -1,0 +1,13 @@
+len_q,lex_group,n,mixed_any,has_ar,has_az,median_len
+Q1 (shortest),distress_lexicon,35,0.1429,0.4000,0.0000,21.0000
+Q1 (shortest),loneliness_lexicon,27,0.1481,0.7778,0.0000,22.0000
+Q1 (shortest),other,7635,0.1676,0.3583,0.0397,20.0000
+Q2,distress_lexicon,76,0.1579,0.5658,0.0395,48.5000
+Q2,loneliness_lexicon,73,0.2603,0.6164,0.0411,49.0000
+Q2,other,7633,0.1632,0.3029,0.0520,44.0000
+Q3,distress_lexicon,140,0.2500,0.5357,0.0714,83.5000
+Q3,loneliness_lexicon,132,0.2121,0.5985,0.0379,78.0000
+Q3,other,7295,0.1934,0.3120,0.0688,77.0000
+Q4 (longest),distress_lexicon,380,0.4053,0.5368,0.1263,225.0000
+Q4 (longest),loneliness_lexicon,386,0.4197,0.7358,0.0777,219.0000
+Q4 (longest),other,6851,0.2829,0.3573,0.1108,166.0000

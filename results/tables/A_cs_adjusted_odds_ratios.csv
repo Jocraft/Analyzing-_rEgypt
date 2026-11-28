@@ -1,0 +1,9 @@
+group,metric,odds_ratio,ci_low,ci_high,n,B
+loneliness_lexicon,mixed_any,1.3671,1.1713,1.6093,30032,300
+loneliness_lexicon,mixed_2tok,1.4423,1.1754,1.7374,30032,300
+loneliness_lexicon,has_ar,3.5144,2.9485,4.2461,30032,300
+loneliness_lexicon,has_az,0.6389,0.4446,0.8649,30032,300
+distress_lexicon,mixed_any,1.3634,1.1334,1.5843,30045,300
+distress_lexicon,mixed_2tok,1.2266,1.0071,1.4520,30045,300
+distress_lexicon,has_ar,2.0439,1.6540,2.3813,30045,300
+distress_lexicon,has_az,1.0668,0.8147,1.3458,30045,300

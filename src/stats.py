@@ -91,7 +91,7 @@ def adjusted_logit(y, x_main, covars: pd.DataFrame, weights=None, clusters=None,
         keep = ww > 0
         if len(np.unique(y[keep])) < 2:
             return np.nan
-        m = LogisticRegression(penalty=None, max_iter=2000).fit(X[keep], y[keep], sample_weight=ww[keep])
+        m = LogisticRegression(C=np.inf, max_iter=2000).fit(X[keep], y[keep], sample_weight=ww[keep])
         return m.coef_[0][0]
 
     point = fit(np.ones(len(y)))
