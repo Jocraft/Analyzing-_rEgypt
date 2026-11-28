@@ -1,0 +1,41 @@
+id	category	tier	form	pattern	gloss
+L01	loneliness	core	en	\blon(?:e?ly|eliness|lier|liest|ley|lyness|elyy+)\b	lonely / loneliness (incl. common misspellings)
+L02	loneliness	core	en	\b(?:feel|feeling|feels|felt|am|i'?m|so|very|completely|totally|all)\s+(?:so\s+|very\s+|really\s+|completely\s+|totally\s+)?alone\b	feel(ing) alone / so alone / all alone
+L03	loneliness	core	en	\b(?:no\s*(?:one|1|body)|nobody|noone|not\s+(?:a\s+single|one)\s+(?:person|friend))\s+to\s+(?:talk|speak|vent|hang|go\s+out|share|rely|turn)	no one to talk to
+L04	loneliness	core	en	\b(?:have|got|with|had)\s+(?:no|zero|0)\s+(?:real\s+|close\s+)?friends\b|\bdon'?t\s+have\s+(?:any\s+)?(?:real\s+|close\s+)?friends\b|\bfriendless\b|\bno\s+friends\b	no friends / don't have friends
+L05	loneliness	core	en	\b(?:no\s*one|noone|nobody)\s+(?:cares|understands|checks|asks|notices|listens|loves)\b	no one cares / understands
+L06	loneliness	core	en	\bno\s+social\s+life\b|\bsocially\s+isolated\b|\bisolated\s+(?:from|myself)\b|\bdisconnected\s+from\s+(?:everyone|people|the\s+world|everything)\b	no social life / socially isolated
+L07	loneliness	core	en	\bfeel(?:ing|s)?\s+(?:so\s+|very\s+|really\s+)?(?:invisible|unwanted|left\s+out|excluded|abandoned|isolated|disconnected)\b	feel invisible / left out / isolated
+L08	loneliness	broad	en	\bisolation\b|\bisolated\b	isolation (also political / COVID senses)
+L09	loneliness	broad	en	\b(?:make|making|find|finding|meet|meeting)\s+(?:new\s+|some\s+)?friends\b	making friends (friend-seeking)
+L10	loneliness	broad	en	\balone\b	alone (any sense)
+L11	loneliness	core	ar	{B}{P}وحيد(?:ه|ين)?{E}	وحيد / وحيدة (lonely; also a male name)
+L12	loneliness	core	ar	{B}{P}وحدتي{E}|{B}(?:بال|في ال)وحده{E}|{B}(?:احساس|شعور|حاسس|حاسه|بحس)\s+بال?وحده{E}	my loneliness / feeling of loneliness
+L13	loneliness	core	ar	{B}(?:و|ف)?(?:ما|م)ليش\s+(?:حد|حدا|صحاب|اصحاب|اصدقاء|صاحب|صاحبه){E}|{B}(?:و|ف)?(?:ما|م)عنديش\s+(?:حد|صحاب|اصحاب|اصدقاء|صاحب|صاحبه){E}	I have no one / no friends
+L14	loneliness	core	ar	{B}(?:و|ف)?(?:محدش|مفيش\s+حد|ولا\s+حد)\s+(?:بيكلمني|بيسال|بيسأل|حاسس|فاهمني|معايا|جنبي|يسمعني|بيسمعني|اتكلم|اكلمه|بيهتم|يهتم)	no one talks to / understands / is with me
+L15	loneliness	core	ar	{B}(?:و|ف)?(?:حاسس|حاسه|بحس)\s+(?:اني|انى)\s+(?:لوحدي|وحيد|وحيده|منبوذ|منبوذه)	I feel (that I'm) alone
+L16	loneliness	core	ar	{B}(?:و|ف)?(?:مش\s+لاقي|مش\s+لاقيه|ملاقيش|مبلاقيش)\s+(?:حد|صحاب|اصحاب)	can't find anyone / friends
+L17	loneliness	broad	ar	{B}{P}(?:منعزل|منعزله|عزله|انعزال|انطوائي|انطوائيه|انطواء){E}	isolated / isolation / introvert
+L18	loneliness	broad	ar	{B}لوحدي{E}	by myself
+L19	loneliness	core	az	\bwa(?:7|h)ee+d(?:a|ah|een)?\b	wa7eed (lonely)
+L20	loneliness	core	az	\b(?:ma)?(?:lee|le|li)sh\s+(?:7add?|had|so7ab|s7ab|as7ab|ashab|sohab|sa7b|sa7ba)\b|\bm(?:a)?(?:3|a)and?(?:ee|e|i)?sh\s+(?:7add?|so7ab|s7ab|as7ab|ashab|sohab)\b	maleesh 7ad / ma3andeesh so7ab (I have no one / no friends)
+L21	loneliness	core	az	\b(?:ma7add?(?:esh|sh|ish|4)|mafee?sh\s+7add?|mafish\s+7add?)\s+(?:bi|be|by)?(?:kalemny|kalimni|kalmny|ys2al|yes2al|bys2al|7ases|7as|fahemny|fahmny|ma3aya|m3aya|gamby|ganby|yesma3ny|ysm3ny|ahtam|yehtam)	no one talks to / understands / is with me
+L22	loneliness	broad	az	\bl[ei]?wa(?:7|h)d[iy]+\b|\bmon3azel(?:a)?\b|\b3uzla\b	lewa7dy (by myself), mon3azel (isolated)
+D01	distress	core	en	\bdepress(?:ed|ion|ive)\b	depressed / depression
+D02	distress	core	en	\bsuicid(?:e|al)\b|\bkill(?:ing)?\s+my\s*self\b|\bend(?:ing)?\s+(?:my\s+life|it\s+all|my\s+own\s+life)\b|\b(?:want(?:ed)?|wanna|going)\s+(?:to\s+)?die\b|\bdon'?t\s+want\s+to\s+(?:live|be\s+alive|exist|wake\s+up)\b|\bself[\s-]?harm\b|\bcut(?:ting)?\s+my\s*self\b	suicidal ideation / self-harm
+D03	distress	core	en	\bhopeless(?:ness)?\b|\bworthless\b|\bmiserable\b|\bempty\s+inside\b|\bpanic\s+attacks?\b|\bmental\s+breakdown\b|\bnervous\s+breakdown\b	hopeless / worthless / panic attack / breakdown
+D04	distress	core	en	\bcan'?t\s+(?:take|handle|bear|do)\s+(?:it|this|any\s*more)\s*(?:any\s*more)?\b|\b(?:tired|exhausted|sick)\s+of\s+(?:everything|life|living|being\s+alive|myself)\b|\bgive\s+up\s+on\s+(?:life|everything|myself)\b	can't take it anymore / tired of life
+D05	distress	core	en	\bcry(?:ing)?\s+(?:myself\s+to\s+sleep|every\s*(?:day|night)|all\s+(?:day|night)|for\s+hours)\b|\bkeep\s+crying\b|\bcan'?t\s+stop\s+crying\b	crying every night
+D06	distress	broad	en	\banxi(?:ety|ous)\b|\bburn(?:ed|t)?\s*out\b|\bmental\s+health\b|\bmentally\s+(?:ill|drained|exhausted|unstable|tired)\b|\bstruggling\b|\boverwhelmed\b|\bsuffocat(?:ing|ed)\b|\bheartbr(?:oken|eak)\b|\btrauma(?:tized|tic)?\b|\bptsd\b|\bnumb\b|\bdepressing\b	anxiety / burnout / mental health / struggling
+D07	distress	broad	en	\btherap(?:y|ist|ists)\b|\bpsychiatr(?:ist|ists|y)\b|\bpsycholog(?:ist|ists)\b|\bantidepressants?\b|\bssris?\b|\bcounsel(?:l)?or\b	therapy / psychiatrist (help-seeking)
+D08	distress	core	ar	{B}{P}(?:اكتئاب|مكتئب|مكتئبه|مكتئبين|بكتئب|اكتئابي){E}	depression / depressed
+D09	distress	core	ar	{B}{P}(?:مخنوق|مخنوقه|خنقه|اتخنقت|خنقتي){E}	m5no2 (suffocated, fed up)
+D10	distress	core	ar	{B}(?:تعبان|تعبانه|تعبت|متعب|متعبه)\s+نفسيا{E}|{B}نفسيتي\s+(?:تعبانه|زفت|وحشه|في\s+الارض|مدمره|بايظه|منهاره)|{B}(?:حالتي|صحتي)\s+النفسيه{E}	psychologically exhausted / my mental state
+D11	distress	core	ar	{B}{P}(?:انتحار|انتحر|انتحرت|انتحاري|الانتحار){E}|{B}(?:اموت|اقتل)\s+نفسي{E}|{B}(?:عايز|عايزه|عاوز|عاوزه|نفسي|نفسى|بتمنى|اتمنى)\s+اموت{E}	suicide / want to die
+D12	distress	core	ar	{B}{P}(?:يائس|يائسه|اليأس|الياس\s+من|محبط|محبطه|احباط){E}|{B}(?:نوبه|نوبات)\s+(?:هلع|ذعر){E}|{B}(?:مش|مبقتش)\s+(?:قادر|قادره)\s+(?:استحمل|اكمل|اعيش)	despair / panic attacks / can't go on
+D13	distress	broad	ar	{B}{P}(?:زهقان|زهقانه|زهقت|قلق|قلقان|توتر|متوتر|ضغط\s+نفسي|حزين|حزينه|بعيط|مكسور|مكسوره|محطم|محطمه|منهار|منهاره){E}	bored-fed-up / anxiety / sad / crying / broken
+D14	distress	broad	ar	{B}(?:دكتور|طبيب|علاج|معالج|دكتوره)\s+نفسي{E}|{B}{P}(?:نفسيا|النفسي){E}	psychiatrist / psychological (help-seeking, topic)
+D15	distress	core	az	\bme?kt[ae]?2e?b(?:a|ah|een)?\b|\be?kte?2a+b\b	mekta2eb / ekte2ab (depressed / depression)
+D16	distress	core	az	\bma?(?:5|kh)no2(?:a|ah)?\b|\b5ne2t\b|\bkhne2t\b	m5no2 (suffocated, fed up)
+D17	distress	core	az	\bta3ban(?:a|ah)?\s+nafs(?:e|i)?y?an\b|\bnafs(?:e|i)?ty?\s+(?:ta3bana|zeft|wehsha|wi7sha|we7sha|bayza|mdamara)\b|\b(?:3ayez|3ayz|3awez|3awz|3ayza|3awza|nefsy|nefsi|nfsy|nafsy)\s+amoo?t\b|\ben?te7ar\b|\benta7a?r\b	ta3ban nafseyan / 3ayez amoot / ente7ar
+D18	distress	broad	az	\bzah2an(?:a|ah)?\b|\bza3lan(?:a|ah)?\b|\b2al2an(?:a|ah)?\b|\bba3ayat\b|\bb3ayat\b|\bmesh\s+2ader\b|\bmsh\s+2adr\b	zah2an (fed up) / 2al2an (anxious) / ba3ayat (crying)

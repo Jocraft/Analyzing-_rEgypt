@@ -1,0 +1,75 @@
+"""Reproduce the whole study from the raw dumps with one command:
+
+    python run_pipeline.py              # everything that can run with what is available
+    python run_pipeline.py --from tag   # restart from a later stage
+
+Stages (in order):
+  ingest     raw .zst dumps -> local parquet tables (+ data overview)
+  tagger     build the corpus-derived part of the token language tagger
+  tag        tag every post/comment; code-switching metrics per document
+  lexicon    trilingual loneliness/distress lexicon hits (+ expansion candidates)
+  sample     stratified LLM sample (1,500) and the nested 200-post manual-labelling sheet
+  llm        LLM-assisted labels (needs NVIDIA_KEY or GROQ_TOKEN; cached, so re-runs are free)
+  models     off-the-shelf EN / AR classifiers on the sample (needs `transformers` + model download)
+  analysis   all tables in results/tables/
+  figures    results/figures/*.png
+Stages that cannot run (missing key, missing labels, missing package) are skipped with a message;
+their cached outputs in data/ are used when present.
+"""
+import argparse
+import importlib
+import os
+import sys
+import time
+
+STAGES = ["ingest", "tagger", "tag", "lexicon", "sample", "llm", "models", "analysis", "figures"]
+
+
+def run(stage: str):
+    t = time.time()
+    print(f"\n=== {stage} ===", flush=True)
+    if stage == "ingest":
+        importlib.import_module("src.ingest").main()
+    elif stage == "tagger":
+        importlib.import_module("src.build_tagger").main()
+    elif stage == "tag":
+        importlib.import_module("src.tag_corpus").main()
+    elif stage == "lexicon":
+        lx = importlib.import_module("src.lexicon")
+        lx.match_all()
+        lx.expand()
+    elif stage == "sample":
+        importlib.import_module("src.sample").main()
+    elif stage == "llm":
+        ll = importlib.import_module("src.llm_label")
+        ll.load_keys()
+        provider = "nim" if os.environ.get("NVIDIA_KEY") else ("groq" if os.environ.get("GROQ_TOKEN") else None)
+        if provider:
+            ll.run(provider, max_requests=int(os.environ.get("LLM_MAX_REQUESTS", "250")))
+        elif (importlib.import_module("src.paths").CACHE / "llm_labels.jsonl").exists():
+            print("no API key; exporting cached LLM labels")
+            ll.export()
+        else:
+            print("SKIPPED: no NVIDIA_KEY / GROQ_TOKEN and no cached LLM labels")
+    elif stage == "models":
+        try:
+            importlib.import_module("transformers")
+        except ImportError:
+            print("SKIPPED: `transformers` not installed (pip install -r requirements.txt)")
+            return
+        importlib.import_module("src.model_gap").main(os.environ.get("DEVICE", "cpu"))
+    elif stage == "analysis":
+        importlib.import_module("src.analysis").main()
+    elif stage == "figures":
+        importlib.import_module("src.figures").main()
+    print(f"--- {stage}: {time.time() - t:.0f}s", flush=True)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0])
+    ap.add_argument("--only", choices=STAGES, default=None)
+    a = ap.parse_args()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    for s in ([a.only] if a.only else STAGES[STAGES.index(a.start):]):
+        run(s)

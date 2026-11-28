@@ -1,0 +1,26 @@
+# Latin tokens with digits that are NOT Arabizi (leetspeak, product/site names).
+gr8
+l8r
+h8
+m8
+w8
+sk8
+str8
+4chan
+8chan
+9gag
+7zip
+3ds
+x200b
+b2b
+p2p
+mp3
+mp4
+adsl2
+vdsl2
+ipv6
+web3
+h2o
+co2
+youtube2
+eli5

@@ -1,0 +1,4 @@
+corpus,n_docs,token_share_en,token_share_ar,token_share_az,share_docs_mixed_any,share_docs_mixed_2tok,share_docs_with_az,share_docs_with_ar,mean_switch_per100,share_group_english,share_group_arabic,share_group_mixed
+submissions (analysis corpus),30663,0.6959,0.3016,0.0025,0.2053,0.1480,0.0672,0.3436,1.1493,0.6645,0.2433,0.0922
+submissions (all with any text),138837,0.6841,0.3130,0.0029,0.0939,0.0599,0.0287,0.3673,1.2216,0.6234,0.3073,0.0693
+comments (>= 5 language tokens),885369,0.7320,0.2638,0.0042,0.1005,0.0579,0.0393,0.3097,1.0084,0.6764,0.2600,0.0636

@@ -1,0 +1,231 @@
+"""Stage 6: the analysis. Every number in the README comes from a table this script writes.
+
+Layers (each runs only if its inputs exist):
+  A. corpus level, lexicon-defined groups (all 30k text posts; author-cluster bootstrap)
+  B. LLM-labelled sample (LLM-assisted labels), weighted to the corpus (stratified bootstrap)
+  C. gold labels (the author's 200 manual labels): agreement with the LLM, lexicon precision
+"""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+
+from .paths import LABELING, PROCESSED, TABLES
+from .stats import adjusted_logit, group_means, kappa_ci, wilson
+
+CS_METRICS = {"mixed_any": "mixes >= 2 of {EN, AR, AZ} (>= 1 token each)",
+              "mixed_2tok": "mixes >= 2 languages (>= 2 tokens each)",
+              "has_ar": "contains Arabic script", "has_az": "contains Arabizi (noisy, see validation)",
+              "switch_per100": "switch points per 100 language tokens"}
+LABEL_ORDER = ["loneliness", "other_distress", "neither"]
+
+
+def _save(df: pd.DataFrame, name: str):
+    df.to_csv(TABLES / name, index=False, float_format="%.4f")
+
+
+def corpus_level():
+    sub = pd.read_parquet(PROCESSED / "submissions_tagged.parquet")
+    c = sub[sub["in_corpus"]].copy()
+    c["lex_group"] = np.select([c["lex_L_core"], c["lex_D_core"]], ["loneliness_lexicon", "distress_lexicon"], "other")
+    c["cluster"] = c["author_hash"]
+    rows = []
+    for m in CS_METRICS:
+        r = group_means(c[m].astype(float), c["lex_group"], clusters=c["cluster"], ref="other", B=1000)
+        r.insert(0, "metric", m)
+        rows.append(r)
+    _save(pd.concat(rows), "A_cs_by_lexicon_group.csv")
+
+    # Length-adjusted odds ratios: is a lexicon-flagged post more likely to mix languages,
+    # holding length (log #language tokens) and year fixed?
+    covars = pd.DataFrame({"log_len": np.log(c["n_lang"]),
+                           **{f"y{y}": (c["year"] == y).astype(float) for y in sorted(c["year"].unique())[1:]}})
+    adj = []
+    for grp in ["loneliness_lexicon", "distress_lexicon"]:
+        sel = c["lex_group"].isin([grp, "other"]).to_numpy()
+        for m in ["mixed_any", "mixed_2tok", "has_ar", "has_az"]:
+            r = adjusted_logit(c.loc[sel, m], (c.loc[sel, "lex_group"] == grp), covars[sel],
+                               clusters=c.loc[sel, "cluster"].to_numpy(), B=300)
+            adj.append(dict(group=grp, metric=m, **r))
+    _save(pd.DataFrame(adj), "A_cs_adjusted_odds_ratios.csv")
+
+    # Length-stratified view (quartiles of post length).
+    c["len_q"] = pd.qcut(c["n_lang"], 4, labels=["Q1 (shortest)", "Q2", "Q3", "Q4 (longest)"])
+    strat = (c.groupby(["len_q", "lex_group"], observed=True)
+             .agg(n=("mixed_any", "size"), mixed_any=("mixed_any", "mean"), has_ar=("has_ar", "mean"),
+                  has_az=("has_az", "mean"), median_len=("n_lang", "median")).reset_index())
+    _save(strat, "A_cs_by_length_quartile.csv")
+
+    # Length and language-group profile of each lexicon group.
+    prof = (c.groupby("lex_group").agg(n=("n_lang", "size"), median_len=("n_lang", "median"),
+                                       share_english=("lang_group", lambda s: (s == "English").mean()),
+                                       share_arabic=("lang_group", lambda s: (s == "Arabic").mean()),
+                                       share_mixed=("lang_group", lambda s: (s == "Mixed/Arabizi").mean()))
+            .reset_index())
+    _save(prof, "A_lexicon_group_profile.csv")
+
+    # Yearly share of lexicon-flagged posts (Wilson CIs).
+    yr = []
+    for y, d in c.groupby("year"):
+        for col, lab in [("lex_L_core", "loneliness_lexicon"), ("lex_D_core", "distress_lexicon")]:
+            k, n = int(d[col].sum()), len(d)
+            lo, hi = wilson(k, n)
+            yr.append(dict(year=int(y), group=lab, k=k, n=n, share=k / n, ci_low=lo, ci_high=hi))
+        k, n = int(d["mixed_any"].sum()), len(d)
+        lo, hi = wilson(k, n)
+        yr.append(dict(year=int(y), group="mixed_any (all posts)", k=k, n=n, share=k / n, ci_low=lo, ci_high=hi))
+    _save(pd.DataFrame(yr), "A_yearly_shares.csv")
+
+    # Comments (descriptive robustness check, lexicon-defined; lexicon precision NOT validated on comments).
+    ct = pd.read_parquet(PROCESSED / "comments_tagged.parquet")
+    ct = ct[ct["in_corpus"]].copy()
+    ct["lex_group"] = np.select([ct["lex_L_core"], ct["lex_D_core"]], ["loneliness_lexicon", "distress_lexicon"], "other")
+    rows = []
+    for m in ["mixed_any", "mixed_2tok", "has_ar", "has_az"]:
+        r = group_means(ct[m].astype(float), ct["lex_group"], clusters=ct["author_hash"], ref="other", B=300)
+        r.insert(0, "metric", m)
+        rows.append(r)
+    _save(pd.concat(rows), "A_comments_cs_by_lexicon_group.csv")
+    print("A done")
+
+
+def load_silver():
+    p = PROCESSED / "llm_labels.parquet"
+    if not p.exists():
+        return None
+    lab = pd.read_parquet(p)
+    model = lab["model"].value_counts().idxmax()
+    samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
+    s = samp.merge(lab[lab["model"] == model][["sample_id", "llm_label", "llm_themes", "llm_conf"]], on="sample_id")
+    s.attrs["model"] = model
+    return s
+
+
+def sample_level():
+    s = load_silver()
+    if s is None:
+        print("B skipped: no LLM labels yet")
+        return
+    model = s.attrs["model"]
+    meta = dict(model=model, n_labelled=int(len(s)), note="LLM-assisted labels, weighted to the corpus")
+    # Weighted prevalence of each label overall and by language group.
+    prev = []
+    for g, d in [("All", s)] + list(s.groupby("lang_group")):
+        for lab in LABEL_ORDER:
+            r = group_means((d["llm_label"] == lab).astype(float), np.repeat("x", len(d)), weights=d["weight"],
+                            strata=d["stratum"], B=1000)
+            prev.append(dict(lang_group=g, label=lab, n=len(d), share=r["mean"].iloc[0],
+                             ci_low=r["ci_low"].iloc[0], ci_high=r["ci_high"].iloc[0]))
+    _save(pd.DataFrame(prev), "B_label_prevalence_by_language.csv")
+
+    rows = []
+    for m in CS_METRICS:
+        r = group_means(s[m].astype(float), s["llm_label"], weights=s["weight"], strata=s["stratum"],
+                        ref="neither", B=1000)
+        r.insert(0, "metric", m)
+        rows.append(r)
+    _save(pd.concat(rows), "B_cs_by_llm_label.csv")
+
+    covars = pd.DataFrame({"log_len": np.log(s["n_lang"]), "post2020": (s["year"] >= 2020).astype(float)})
+    adj = []
+    for lab in ["loneliness", "other_distress"]:
+        sel = s["llm_label"].isin([lab, "neither"]).to_numpy()
+        for m in ["mixed_any", "mixed_2tok", "has_ar", "has_az"]:
+            r = adjusted_logit(s.loc[sel, m], s.loc[sel, "llm_label"] == lab, covars[sel],
+                               weights=s.loc[sel, "weight"], strata=s.loc[sel, "stratum"].to_numpy(), B=300)
+            adj.append(dict(group=lab, metric=m, **r))
+    _save(pd.DataFrame(adj), "B_cs_adjusted_odds_ratios.csv")
+
+    # Lexicon as a detector, against LLM labels (weighted).
+    s["distress"] = s["llm_label"].isin(["loneliness", "other_distress"])
+    det = []
+    for name, pred, ref in [("loneliness core lexicon vs LLM loneliness", s["lex_status"] == "L_core", s["llm_label"] == "loneliness"),
+                            ("any core lexicon vs LLM distress (either)", s["lex_status"].isin(["L_core", "D_core"]), s["distress"]),
+                            ("core+broad lexicon vs LLM distress (either)", s["lex_status"] != "no_hit", s["distress"])]:
+        w = s["weight"]
+        tp, fp, fn = (w * (pred & ref)).sum(), (w * (pred & ~ref)).sum(), (w * (~pred & ref)).sum()
+        det.append(dict(detector=name, precision=tp / (tp + fp), recall=tp / (tp + fn), n=len(s)))
+    _save(pd.DataFrame(det), "B_lexicon_vs_llm.csv")
+
+    # Themes among loneliness and other-distress posts (LLM-assisted, unvalidated).
+    th = []
+    for lab in ["loneliness", "other_distress"]:
+        d = s[s["llm_label"] == lab]
+        if len(d) == 0:
+            continue
+        allth = sorted({t for x in d["llm_themes"] for t in x.split("|") if t})
+        for t in allth:
+            has = d["llm_themes"].str.split("|").apply(lambda x: t in x).astype(float)
+            r = group_means(has, np.repeat("x", len(d)), weights=d["weight"], strata=d["stratum"], B=1000)
+            th.append(dict(label=lab, theme=t, n_posts=len(d), share=r["mean"].iloc[0],
+                           ci_low=r["ci_low"].iloc[0], ci_high=r["ci_high"].iloc[0]))
+    _save(pd.DataFrame(th), "B_themes.csv")
+    (TABLES / "B_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    print("B done")
+
+
+def gold_level():
+    sheet = LABELING / "manual_labels_200_filled.csv"
+    if not sheet.exists():
+        sheet = LABELING / "manual_labels_200.csv"
+    if not sheet.exists():
+        print("C skipped: no manual sheet")
+        return
+    m = pd.read_csv(sheet, encoding="utf-8-sig", keep_default_na=False)
+    norm = {"l": "loneliness", "1": "loneliness", "loneliness": "loneliness",
+            "d": "other_distress", "2": "other_distress", "other_distress": "other_distress", "other distress": "other_distress",
+            "n": "neither", "3": "neither", "neither": "neither"}
+    m["gold_label"] = m["label"].astype(str).str.strip().str.lower().map(norm)
+    m = m[m["gold_label"].notna()]
+    if len(m) < 20:
+        print(f"C skipped: only {len(m)} manual labels so far")
+        return
+    key = pd.read_parquet(LABELING / "manual_key.parquet")
+    g = m.merge(key, on="item")
+    samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
+    g = g.merge(samp[["sample_id", "lang_group", "lex_status", "stratum", "gold_weight"] + list(CS_METRICS)], on="sample_id")
+    g[["sample_id", "gold_label", "unsure"]].to_parquet(PROCESSED / "gold_labels.parquet", index=False)
+    out = dict(n_gold=int(len(g)), n_unsure=int((g["unsure"].astype(str).str.strip() != "").sum()),
+               gold_label_counts=g["gold_label"].value_counts().to_dict())
+
+    s = load_silver()
+    if s is not None:
+        j = g.merge(s[["sample_id", "llm_label"]], on="sample_id")
+        bin_ = lambda x: np.where(x == "neither", "neither", "distress")
+        out["llm_model"] = s.attrs["model"]
+        out["kappa_3class"] = kappa_ci(j["gold_label"], j["llm_label"], LABEL_ORDER)
+        out["kappa_binary_distress"] = kappa_ci(bin_(j["gold_label"]), bin_(j["llm_label"]))
+        out["kappa_by_language_group"] = {grp: kappa_ci(d["gold_label"], d["llm_label"], LABEL_ORDER)
+                                          for grp, d in j.groupby("lang_group")}
+        out["confusion_gold_rows_llm_cols"] = pd.crosstab(j["gold_label"], j["llm_label"]).to_dict(orient="index")
+
+    # Lexicon precision on gold (unweighted, within the sampled strata)
+    lp = {}
+    for ls in ["L_core", "D_core", "broad_only", "no_hit"]:
+        d = g[g["lex_status"] == ls]
+        if len(d):
+            lp[ls] = dict(n=int(len(d)), share_loneliness=float((d["gold_label"] == "loneliness").mean()),
+                          share_any_distress=float((d["gold_label"] != "neither").mean()))
+    out["gold_label_share_by_lexicon_stratum"] = lp
+
+    rows = []
+    for mtr in CS_METRICS:
+        r = group_means(g[mtr].astype(float), g["gold_label"], weights=g["gold_weight"], strata=g["stratum"],
+                        ref="neither", B=1000)
+        r.insert(0, "metric", mtr)
+        rows.append(r)
+    _save(pd.concat(rows), "C_cs_by_gold_label.csv")
+    (TABLES / "C_gold_agreement.json").write_text(json.dumps(out, indent=2, default=float), encoding="utf-8")
+    print("C done", json.dumps({k: out[k] for k in out if k.startswith("kappa")}, default=float)[:400])
+
+
+def main():
+    corpus_level()
+    sample_level()
+    gold_level()
+
+
+if __name__ == "__main__":
+    main()

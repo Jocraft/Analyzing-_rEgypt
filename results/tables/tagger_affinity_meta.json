@@ -1,0 +1,24 @@
+{
+  "aff_hi": 0.4,
+  "aff_lo": 0.03,
+  "min_count": 20,
+  "min_distinct_authors": 10,
+  "window": 5,
+  "n_by_label": {
+    "EN": 20619,
+    "CTX": 2842,
+    "AZ": 409
+  },
+  "tokens_by_label": {
+    "AZ": 25866,
+    "CTX": 296119,
+    "EN": 27703976
+  },
+  "seed_arabizi_lexicon_share_ge_aff_hi": 0.6044444444444445,
+  "seed_arabizi_lexicon_share_ge_aff_lo": 1.0,
+  "english_stopwords_share_lt_aff_lo": 0.9847328244274809,
+  "n_seed_arabizi": 225,
+  "n_english_stopwords": 131,
+  "n_words": 23870,
+  "n_words_az": 409
+}

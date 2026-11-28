@@ -1,0 +1,35 @@
+{
+  "n_pred_negative_checked": 100,
+  "n_pred_positive_checked": 60,
+  "precision_if_at_least_2_arabizi_tokens": {
+    "n": 19,
+    "precision": 0.7368
+  },
+  "labeller": "Claude (AI assistant); pending spot-check by the author",
+  "population": {
+    "N_pred_pos": 2069,
+    "N_pred_neg_with_en": 20635,
+    "N_corpus": 30662
+  },
+  "post_precision": {
+    "estimate": 0.7167,
+    "ci95": [
+      0.6,
+      0.8333
+    ]
+  },
+  "post_miss_rate_among_predicted_negative": {
+    "estimate": 0.04,
+    "ci95": [
+      0.01,
+      0.08
+    ]
+  },
+  "post_recall": {
+    "estimate": 0.6424,
+    "ci95": [
+      0.4552,
+      0.8892
+    ]
+  }
+}

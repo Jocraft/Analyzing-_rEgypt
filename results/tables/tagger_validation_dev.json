@@ -1,0 +1,111 @@
+{
+  "set": "dev",
+  "n_labelled": 120,
+  "labeller": "Claude (AI assistant), blind to predictions; pending spot-check by the author",
+  "population_weighted": {
+    "accuracy": {
+      "estimate": 0.9986,
+      "ci95": [
+        0.9973,
+        0.9995
+      ]
+    },
+    "precision_EN": {
+      "estimate": 1.0,
+      "ci95": [
+        1.0,
+        1.0
+      ]
+    },
+    "recall_EN": {
+      "estimate": 0.9992,
+      "ci95": [
+        0.9979,
+        1.0
+      ]
+    },
+    "f1_EN": {
+      "estimate": 0.9996,
+      "ci95": [
+        0.9989,
+        1.0
+      ]
+    },
+    "precision_AZ": {
+      "estimate": 0.8427,
+      "ci95": [
+        0.7478,
+        0.9286
+      ]
+    },
+    "recall_AZ": {
+      "estimate": 1.0,
+      "ci95": [
+        1.0,
+        1.0
+      ]
+    },
+    "f1_AZ": {
+      "estimate": 0.9146,
+      "ci95": [
+        0.8557,
+        0.963
+      ]
+    }
+  },
+  "per_stratum": [
+    {
+      "stratum": "AZ_affinity_or_context",
+      "n": 20,
+      "accuracy": 0.85,
+      "N_population": 2825
+    },
+    {
+      "stratum": "AZ_digit_rule",
+      "n": 20,
+      "accuracy": 0.75,
+      "N_population": 2744
+    },
+    {
+      "stratum": "AZ_lexicon",
+      "n": 20,
+      "accuracy": 0.95,
+      "N_population": 2177
+    },
+    {
+      "stratum": "EN_in_post_with_AZ",
+      "n": 20,
+      "accuracy": 1.0,
+      "N_population": 329491
+    },
+    {
+      "stratum": "EN_in_post_without_AZ",
+      "n": 20,
+      "accuracy": 1.0,
+      "N_population": 1709149
+    },
+    {
+      "stratum": "OTH_latin",
+      "n": 20,
+      "accuracy": 0.9,
+      "N_population": 17170
+    }
+  ],
+  "confusion_sample": {
+    "AZ": {
+      "AZ": 51,
+      "EN": 0,
+      "OTH": 0
+    },
+    "EN": {
+      "AZ": 0,
+      "EN": 40,
+      "OTH": 2
+    },
+    "OTH": {
+      "AZ": 9,
+      "EN": 0,
+      "OTH": 18
+    }
+  }
+}

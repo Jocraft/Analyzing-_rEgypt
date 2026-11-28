@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post Labeling Tool</title>
+<style>
+  :root { --bg:#f7f7f5; --card:#ffffff; --ink:#1d1d1b; --muted:#6b6b66; --line:#deded8;
+          --l:#2f6db5; --d:#b5532f; --n:#5f6b5f; --sel:#fff3c4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161615; --card:#21211f; --ink:#ecece8; --muted:#a3a39c; --line:#3a3a36;
+            --l:#7fb0ec; --d:#ec9a7a; --n:#a9b7a9; --sel:#4a4120; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui, "Segoe UI", Tahoma, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; }
+  .note { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-size:14px; color:var(--muted); }
+  .note b { color:var(--ink); }
+  .bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin:14px 0 6px; }
+  .bar > div { height:100%; background:var(--l); width:0; }
+  .meta { display:flex; justify-content:space-between; font-size:14px; color:var(--muted); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:10px; min-height:200px; }
+  .text { white-space:pre-wrap; unicode-bidi:plaintext; font-size:17px; overflow-wrap:anywhere; }
+  .btns { display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; margin-top:14px; }
+  button { font:inherit; padding:12px 10px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  button.lab[data-v="loneliness"] { border-color:var(--l); }
+  button.lab[data-v="other_distress"] { border-color:var(--d); }
+  button.lab[data-v="neither"] { border-color:var(--n); }
+  button.on { background:var(--sel); font-weight:600; }
+  .row { display:flex; gap:10px; margin-top:10px; flex-wrap:wrap; align-items:center; }
+  .row input[type=text] { flex:1; min-width:200px; padding:10px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--ink); font:inherit; }
+  kbd { font: 12px ui-monospace, monospace; border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+  details { margin-top:10px; }
+  @media (max-width: 560px) { .btns { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="note">
+    <b>Content note:</b> some posts describe depression, self-harm or suicidal thoughts. Take breaks; mark
+    anything you are unsure about with <kbd>U</kbd> and move on. Labels are saved in this browser as you go;
+    press <b>Export CSV</b> when done and save the file into <code>data/labeling/</code>.
+    <details><summary><b>Labeling guide</b> (same schema as the LLM)</summary>
+      <p><b>1 · Loneliness</b>: the author expresses their <i>own</i> loneliness or social isolation (feeling alone,
+      no one to talk to, no friends, left out, reaching out because lonely). If loneliness and other distress
+      are both present, choose loneliness.</p>
+      <p><b>2 · Other distress</b>: the author expresses their <i>own</i> emotional distress but loneliness is not central
+      (sadness, depression, anxiety/panic, hopelessness, burnout, feeling m5no2 / مخنوق, grief, crying, self-harm or
+      suicidal thoughts).</p>
+      <p><b>3 · Neither</b>: everything else: general discussion of mental health or loneliness, posts about other people,
+      news, jokes, questions or recommendations without the author describing their own distress, ordinary complaints.</p>
+    </details>
+  </div>
+  <div class="bar"><div id="prog"></div></div>
+  <div class="meta"><span id="pos"></span><span id="done"></span></div>
+  <div class="card"><div class="text" id="text" dir="auto"></div></div>
+  <div class="btns">
+    <button class="lab" data-v="loneliness"><kbd>1</kbd> Loneliness</button>
+    <button class="lab" data-v="other_distress"><kbd>2</kbd> Other distress</button>
+    <button class="lab" data-v="neither"><kbd>3</kbd> Neither</button>
+  </div>
+  <div class="row">
+    <button id="unsure"><kbd>U</kbd> Unsure</button>
+    <input type="text" id="notes" placeholder="optional note (not required)">
+  </div>
+  <div class="row">
+    <button id="prev"><kbd>&larr;</kbd> Previous</button>
+    <button id="next">Next <kbd>&rarr;</kbd></button>
+    <button id="jump">First unlabeled</button>
+    <button id="export"><b>Export CSV</b></button>
+  </div>
+</main>
+<script>
+const ITEMS = /*__ITEMS__*/[];
+const KEY = "rEgypt_manual_labels_v1";
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { state = {}; }
+let i = 0;
+const $ = (id) => document.getElementById(id);
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+function rec(k) { return state[k] || (state[k] = {label: "", unsure: "", notes: ""}); }
+function render() {
+  const it = ITEMS[i]; const r = rec(it.item);
+  $("text").textContent = it.text;
+  $("pos").textContent = `Item ${it.item} (${i + 1} of ${ITEMS.length})`;
+  const n = ITEMS.filter(x => (state[x.item] || {}).label).length;
+  $("done").textContent = `${n} labeled`;
+  $("prog").style.width = (100 * n / ITEMS.length) + "%";
+  document.querySelectorAll("button.lab").forEach(b => b.classList.toggle("on", b.dataset.v === r.label));
+  $("unsure").classList.toggle("on", r.unsure === "x");
+  $("notes").value = r.notes || "";
+}
+function setLabel(v) { rec(ITEMS[i].item).label = v; save(); if (i < ITEMS.length - 1) i++; render(); }
+document.querySelectorAll("button.lab").forEach(b => b.onclick = () => setLabel(b.dataset.v));
+$("unsure").onclick = () => { const r = rec(ITEMS[i].item); r.unsure = r.unsure ? "" : "x"; save(); render(); };
+$("notes").oninput = (e) => { rec(ITEMS[i].item).notes = e.target.value; save(); };
+$("prev").onclick = () => { if (i > 0) i--; render(); };
+$("next").onclick = () => { if (i < ITEMS.length - 1) i++; render(); };
+$("jump").onclick = () => { const k = ITEMS.findIndex(x => !(state[x.item] || {}).label); if (k >= 0) i = k; render(); };
+$("export").onclick = () => {
+  const esc = (s) => '"' + String(s || "").replace(/"/g, '""') + '"';
+  const lines = ["item,label,unsure,notes"].concat(ITEMS.map(x => { const r = state[x.item] || {}; return [x.item, r.label, r.unsure, esc(r.notes)].join(","); }));
+  const blob = new Blob(["﻿" + lines.join("\n")], {type: "text/csv;charset=utf-8"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "manual_labels_200_filled.csv"; a.click();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.id === "notes") return;
+  if (e.key === "1") setLabel("loneliness");
+  else if (e.key === "2") setLabel("other_distress");
+  else if (e.key === "3") setLabel("neither");
+  else if (e.key.toLowerCase() === "u") $("unsure").click();
+  else if (e.key === "ArrowLeft") $("prev").click();
+  else if (e.key === "ArrowRight") $("next").click();
+});
+render();
+</script>
+</body>
+</html>
