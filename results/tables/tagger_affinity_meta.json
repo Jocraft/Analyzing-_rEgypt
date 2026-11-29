@@ -20,5 +20,6 @@
   "n_seed_arabizi": 225,
   "n_english_stopwords": 131,
   "n_words": 23870,
-  "n_words_az": 409
+  "n_words_az": 409,
+  "n_az_words_committed_after_username_filter": 409
 }

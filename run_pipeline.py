@@ -47,7 +47,12 @@ def run(stage: str):
         ll.load_keys()
         provider = "nim" if os.environ.get("NVIDIA_KEY") else ("groq" if os.environ.get("GROQ_TOKEN") else None)
         if provider:
-            ll.run(provider, max_requests=int(os.environ.get("LLM_MAX_REQUESTS", "250")))
+            cap = int(os.environ.get("LLM_MAX_REQUESTS", "260"))
+            if provider == "nim":   # primary + second labeller (agreement check); cached posts cost nothing
+                ll.run(provider, max_requests=cap, model=ll.PRIMARY_MODEL)
+                ll.run(provider, max_requests=cap, model=ll.SECOND_MODEL)
+            else:
+                ll.run(provider, max_requests=cap)
         elif (importlib.import_module("src.paths").CACHE / "llm_labels.jsonl").exists():
             print("no API key; exporting cached LLM labels")
             ll.export()

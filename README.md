@@ -90,10 +90,10 @@ the tables in [`results/tables/`](results/tables/); file names are given in brac
 | Metric (`B_cs_by_llm_label.csv`) | Distress posts | Other posts | Difference [95% CI] | Same, second LLM |
 |---|---|---|---|---|
 | Mixes >= 2 languages | 39% | 18% | +21 points [+8, +35] | +13 points [+3, +24] |
-| Mixes >= 2 languages (>= 2 tokens each) | 33% | 12% | +21 points [+7, +34] | +12 points [+4, +23] |
-| Contains Arabic script | 70% | 31% | +38 points [+24, +51] | +42 points [+30, +54] |
+| Mixes >= 2 languages (>= 2 tokens each) | 33% | 12% | +21 points [+7, +34] | +12 points [+3, +22] |
+| Contains Arabic script | 70% | 31% | +38 points [+24, +51] | +42 points [+29, +54] |
 | Contains Arabizi (noisy) | 11% | 5% | +6 points [-3, +18] | +2 points [-4, +10] |
-| Switch points per 100 tokens | 1.12 | 1.05 | +0.07 [-0.42, +0.67] | +0.16 [-0.35, +0.75] |
+| Switch points per 100 tokens | 1.12 | 1.05 | +0.07 [-0.42, +0.67] | +0.17 [-0.30, +0.71] |
 
 All text posts, primary LLM labels, weighted to the corpus (n = 633 distress and 867 other labelled posts). Adjusting for post length and period (logistic regression, `B_cs_adjusted_odds_ratios.csv`), distress posts have odds ratio 2.0 [1.03, 3.89] of mixing languages and 4.0 [1.76, 8.98] of containing Arabic script. Restricted to posts that use distress vocabulary (a topic-matched comparison with smaller weights), the mixing gap is +5 points [-2, +10] while the Arabic-script gap is +17 points [+10, +24]. Loneliness alone (n = 226) points the same way but its intervals are too wide to say more: a few heavily weighted posts dominate it.
 

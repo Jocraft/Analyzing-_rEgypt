@@ -33,8 +33,27 @@ MAX_PER_AUTHOR = 2
 SHEET_CHARS = 1500
 
 
+# The sample was drawn with lexicon v1, whose L11 pattern also matched الوحيد ("the only"). To reproduce the
+# same sample after the fix, v1 "core loneliness" = v2 core loneliness OR the old L11 pattern (v2-L11 is a
+# subset of v1-L11; nothing else changed between the two versions).
+_V1_L11 = None
+
+
+def _v1_l11(text: str) -> bool:
+    global _V1_L11
+    import re
+    from .lexicon import PLACEHOLDERS, normalize
+    if _V1_L11 is None:
+        p = "{B}{P}وحيد(?:ه|ين)?{E}"
+        for k, v in PLACEHOLDERS.items():
+            p = p.replace(k, v)
+        _V1_L11 = re.compile(p)
+    return bool(_V1_L11.search(normalize(text)))
+
+
 def lex_status(df: pd.DataFrame) -> pd.Series:
-    return np.select([df["lex_L_core"], df["lex_D_core"], df["lex_L_broad"] | df["lex_D_broad"]],
+    l_core_v1 = df["lex_L_core"] | df["text"].map(_v1_l11)
+    return np.select([l_core_v1, df["lex_D_core"], df["lex_L_broad"] | df["lex_D_broad"]],
                      ["L_core", "D_core", "broad_only"], "no_hit")
 
 
@@ -70,7 +89,12 @@ def draw(frame: pd.DataFrame, n: int, rng) -> pd.DataFrame:
     return frame.loc[keep]
 
 
-def main():
+def main(force: bool = False, dry_run: bool = False):
+    """Draw the samples. An existing sample is never overwritten unless force=True, because the LLM labels,
+    the manual-labelling sheet and its key all refer to it."""
+    if (PROCESSED / "llm_sample.parquet").exists() and not (force or dry_run):
+        print("llm_sample.parquet exists; keeping it (labels refer to it). Use force=True to redraw.")
+        return
     rng = np.random.default_rng(SEED)
     sub = pd.read_parquet(PROCESSED / "submissions_tagged.parquet")
     c = sub[sub["in_corpus"]].copy()
@@ -111,6 +135,8 @@ def main():
     keep_cols = ["sample_id", "doc", "text", "year", "lang_group", "lex_status", "stratum", "weight",
                  "in_gold", "gold_weight", "author_hash", "n_lang", "n_en", "n_ar", "n_az", "mixed_any",
                  "mixed_2tok", "has_az", "has_ar", "switch_per100", "lex_ids", "lex_L_forms", "lex_D_forms"]
+    if dry_run:
+        return samp[keep_cols]
     samp[keep_cols].to_parquet(PROCESSED / "llm_sample.parquet", index=False)
 
     d = pd.DataFrame(design)

@@ -4,18 +4,18 @@
   "note": "LLM-assisted labels; estimates weighted to the corpus with the sampling weights",
   "second_model": "nvidia/nemotron-3.5-lightning-30b-a3b",
   "llm_llm_kappa_3class": {
-    "kappa": 0.5976535912191202,
-    "ci_low": 0.5611198996793607,
-    "ci_high": 0.6319960916993775,
-    "n": 1495,
-    "raw_agreement": 0.7585284280936455
+    "kappa": 0.5974733483619834,
+    "ci_low": 0.5647903544880613,
+    "ci_high": 0.6323655864812721,
+    "n": 1500,
+    "raw_agreement": 0.7586666666666667
   },
   "llm_llm_kappa_binary": {
-    "kappa": 0.6397743540317208,
-    "ci_low": 0.6009437608456767,
-    "ci_high": 0.6772739222658379,
-    "n": 1495,
-    "raw_agreement": 0.8180602006688963
+    "kappa": 0.6395982510614029,
+    "ci_low": 0.6024778180540282,
+    "ci_high": 0.6767434396306815,
+    "n": 1500,
+    "raw_agreement": 0.818
   },
   "llm_llm_kappa_by_language_group": {
     "Arabic": {
@@ -26,18 +26,18 @@
       "raw_agreement": 0.7184300341296929
     },
     "English": {
-      "kappa": 0.6276499054263185,
-      "ci_low": 0.5729280198800742,
-      "ci_high": 0.6825405097235889,
-      "n": 583,
-      "raw_agreement": 0.7770154373927959
+      "kappa": 0.6261590306997039,
+      "ci_low": 0.5741300158424845,
+      "ci_high": 0.6803802663974176,
+      "n": 586,
+      "raw_agreement": 0.7764505119453925
     },
     "Mixed/Arabizi": {
-      "kappa": 0.6084012813046009,
-      "ci_low": 0.5261418170959529,
-      "ci_high": 0.6831951146923034,
-      "n": 326,
-      "raw_agreement": 0.7975460122699386
+      "kappa": 0.6093405998484138,
+      "ci_low": 0.5301895572961594,
+      "ci_high": 0.6886067609209392,
+      "n": 328,
+      "raw_agreement": 0.7987804878048781
     }
   },
   "llm_llm_confusion_primary_rows": {
@@ -48,8 +48,8 @@
     },
     "neither": {
       "loneliness": 16,
-      "neither": 644,
-      "other_distress": 202
+      "neither": 648,
+      "other_distress": 203
     },
     "other_distress": {
       "loneliness": 28,
@@ -64,8 +64,8 @@
       "loneliness": 226
     },
     "second": {
-      "neither": 698,
-      "other_distress": 618,
+      "neither": 702,
+      "other_distress": 619,
       "loneliness": 179
     }
   }
