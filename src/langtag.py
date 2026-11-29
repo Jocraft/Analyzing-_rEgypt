@@ -334,3 +334,16 @@ def build_affinity(texts, window: int = 5) -> pd.DataFrame:
                 english_stopwords_share_lt_aff_lo=float((stop_aff < AFF_LO).mean()),
                 n_seed_arabizi=int(lex_aff.size), n_english_stopwords=int(stop_aff.size))
     return df[["word", "n", "affinity", "label"]].round(4), meta
+
+
+if __name__ == "__main__":
+    # Try the tagger on your own text:  python -m src.langtag "ana mesh 3aref, I feel so tired والله"
+    import sys
+
+    tagger = Tagger()
+    for text in sys.argv[1:] or [input("text> ")]:
+        rows = tagger.tag_detailed(text)
+        print("  ".join(f"{w}/{lab}" for w, _, lab, _ in rows))
+        _, labels = tagger.tag(text)
+        m = cs_metrics(labels)
+        print({k: m[k] for k in ("n_en", "n_ar", "n_az", "mixed_any", "switches", "lang_group")})

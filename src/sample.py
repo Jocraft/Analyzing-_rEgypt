@@ -147,6 +147,76 @@ def main(force: bool = False, dry_run: bool = False):
     write_manual_sheet(samp[samp["in_gold"]])
 
 
+# Wave 2 (added after wave 1 was labelled): more posts per stratum, to shrink the large weights that made the
+# loneliness estimates depend on a handful of posts. None = take every post in the stratum (census).
+WAVE2_TARGET = {
+    ("L_core", "English"): None, ("L_core", "Arabic"): None, ("L_core", "Mixed/Arabizi"): None,
+    ("D_core", "English"): None, ("D_core", "Arabic"): None, ("D_core", "Mixed/Arabizi"): None,
+    ("broad_only", "English"): 500, ("broad_only", "Arabic"): 300, ("broad_only", "Mixed/Arabizi"): None,
+    ("no_hit", "English"): 800, ("no_hit", "Arabic"): 400, ("no_hit", "Mixed/Arabizi"): 250,
+}
+
+
+def extend(force: bool = False):
+    """Add wave 2 to the existing sample (wave 1 rows are never changed). Within each stratum the union of
+    the two waves is a random sample (or a census), so weights are recomputed as N_stratum / n_stratum.
+    `weight_w1` keeps the wave-1 weights for analyses that only use wave 1."""
+    path = PROCESSED / "llm_sample.parquet"
+    samp = pd.read_parquet(path)
+    if "wave" in samp.columns and (samp["wave"] == 2).any() and not force:
+        print("sample already extended (wave 2 present)")
+        return
+    samp = samp[samp.get("wave", pd.Series(1, index=samp.index)).fillna(1) == 1].copy()
+    samp["wave"] = 1
+    if "weight_w1" not in samp.columns:
+        samp["weight_w1"] = samp["weight"]
+    rng = np.random.default_rng(SEED + 7)
+    sub = pd.read_parquet(PROCESSED / "submissions_tagged.parquet")
+    c = sub[sub["in_corpus"]].copy()
+    c["lex_status"] = lex_status(c)
+    c["stratum"] = c["lex_status"] + "|" + c["lang_group"]
+    have = set(samp["doc"])
+    new_parts = []
+    for (ls, g), target in WAVE2_TARGET.items():
+        fr = c[(c["lex_status"] == ls) & (c["lang_group"] == g)]
+        pool = fr[~fr.index.isin(have)]
+        if target is None:
+            add = pool
+        else:
+            need = max(0, target - int(((samp["lex_status"] == ls) & (samp["lang_group"] == g)).sum()))
+            # keep at most MAX_PER_AUTHOR posts per author within the stratum, counting wave 1
+            seen = samp[(samp["lex_status"] == ls) & (samp["lang_group"] == g)]["author_hash"].value_counts().to_dict()
+            order = pool.sample(frac=1, random_state=int(rng.integers(1 << 31)))
+            keep = []
+            for idx, a in zip(order.index, order["author_hash"].fillna("NA")):
+                if len(keep) >= need:
+                    break
+                if a != "NA" and seen.get(a, 0) >= MAX_PER_AUTHOR:
+                    continue
+                seen[a] = seen.get(a, 0) + 1
+                keep.append(idx)
+            add = pool.loc[keep]
+        new_parts.append(add)
+    new = pd.concat(new_parts).reset_index().rename(columns={"index": "doc"})
+    new = new.sample(frac=1, random_state=SEED + 8).reset_index(drop=True)
+    new.insert(0, "sample_id", np.arange(samp["sample_id"].max() + 1, samp["sample_id"].max() + 1 + len(new)))
+    new["wave"], new["in_gold"], new["gold_weight"], new["weight_w1"], new["weight"] = 2, False, np.nan, np.nan, np.nan
+    cols = list(samp.columns)
+    allp = pd.concat([samp, new[cols]], ignore_index=True)
+    N_pop = c["stratum"].value_counts()
+    n_now = allp["stratum"].value_counts()
+    allp["weight"] = allp["stratum"].map(N_pop) / allp["stratum"].map(n_now)
+    allp.to_parquet(path, index=False)
+    d = (allp.groupby(["lex_status", "lang_group"])
+         .agg(n_wave1=("wave", lambda w: int((w == 1).sum())), n_total=("wave", "size"),
+              n_gold=("in_gold", "sum"), weight=("weight", "first")).reset_index())
+    d["N_population"] = (d["lex_status"] + "|" + d["lang_group"]).map(N_pop)
+    d["weight_wave1"] = d["N_population"] / d["n_wave1"]
+    d.to_csv(TABLES / "sample_design.csv", index=False, float_format="%.3f")
+    print(d.to_string())
+    print(f"wave 2 added {len(new)} posts; total {len(allp)}")
+
+
 def write_manual_sheet(gold: pd.DataFrame):
     """The labelling sheet: shuffled, numbered 1..200, no strata / lexicon / language info shown."""
     sheet_path = LABELING / "manual_labels_200.csv"

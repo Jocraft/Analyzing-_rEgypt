@@ -203,8 +203,39 @@ def fig_themes():
     plt.close(fig)
 
 
+def fig_sentences():
+    import json
+    p = TABLES / "E_sentence_script_choice.json"
+    if not p.exists():
+        return
+    e = json.loads(p.read_text(encoding="utf-8"))
+    pooled, w = e["pooled_share_arabic"], e["within_post_diff"]
+    rows = [("Sentences expressing the\nauthor's own feelings", pooled["feeling"], pooled["feeling_ci95"], C1),
+            ("Other sentences in\nthe same posts", pooled["other"], pooled["other_ci95"], NEUTRAL)]
+    fig, ax = plt.subplots(figsize=(7.6, 2.6), dpi=200)
+    for i, (lab, v, (lo, hi), col) in enumerate(rows):
+        ax.errorbar(v * 100, i, xerr=[[(v - lo) * 100], [(hi - v) * 100]], fmt="o", ms=8, color=col,
+                    elinewidth=2, capsize=0, mec="white", mew=1.2)
+        ax.text(v * 100, i - 0.28, f"{v * 100:.0f}%", ha="center", fontsize=8.5, color=TEXT)
+    ax.set_yticks([0, 1], [r[0] for r in rows], fontsize=8.5, color=TEXT)
+    ax.set_ylim(1.6, -0.7)
+    ax.set_xlim(0, 100)
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    _style(ax)
+    ax.set_xlabel("% of sentences written in Arabic script (95% CI, bootstrap over posts)", fontsize=8.5, color=TEXT2)
+    fig.suptitle("Within mixed-script distress posts, which sentences are in Arabic script?", x=0.01, ha="left",
+                 fontsize=11, color=TEXT, fontweight="bold")
+    ax.set_title(f"{e['n_posts']} posts, {e['n_sentences']:,} sentences; within-post difference "
+                 f"{w['estimate'] * 100:+.0f} points [{w['ci95'][0] * 100:+.0f}, {w['ci95'][1] * 100:+.0f}]. "
+                 "Feeling judgements are LLM-assisted.", loc="left", fontsize=7.8, color=TEXT2)
+    fig.tight_layout()
+    fig.savefig(FIGURES / "fig5_sentence_script_choice.png", facecolor="white")
+    plt.close(fig)
+
+
 def main():
     fig_cs_two_panel()
+    fig_sentences()
     fig_cs("A_cs_by_lexicon_group.csv", ["loneliness_lexicon", "distress_lexicon", "other"],
            "Code-switching by lexicon group (all text posts)",
            "Groups defined by the trilingual lexicon only; author-cluster bootstrap 95% CIs",

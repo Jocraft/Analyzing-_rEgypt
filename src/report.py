@@ -54,6 +54,112 @@ def cs_row(cs, labeller, pop, group, metric):
     return r.iloc[0] if len(r) else None
 
 
+def _diff_txt(r) -> str:
+    return f"{pts(r['diff_vs_ref'])} {ci(r['diff_ci_low'], r['diff_ci_high'])}"
+
+
+def _loneliness_txt(cs) -> str:
+    lm = cs_row(cs, "primary", "all text posts", "loneliness", "mixed_any")
+    la = cs_row(cs, "primary", "all text posts", "loneliness", "has_ar")
+    if lm is None:
+        return ""
+    if excl0(lm["diff_ci_low"], lm["diff_ci_high"]) or excl0(la["diff_ci_low"], la["diff_ci_high"]):
+        return (f"Loneliness posts on their own (n = {int(lm['n'])}): mixing {_diff_txt(lm)}, Arabic script "
+                f"{_diff_txt(la)} relative to other posts.")
+    return (f"Loneliness posts on their own (n = {int(lm['n'])}) point the same way (mixing {_diff_txt(lm)}, Arabic "
+            f"script {_diff_txt(la)}) but the intervals include zero.")
+
+
+def _robustness_block() -> str:
+    out = ["\n**Robustness checks** (none uses the manual labels yet):\n"]
+    adj = _read("B_cs_adjusted_odds_ratios.csv")
+    if adj is not None and "covariates" in adj.columns:
+        a = adj.set_index(["group", "metric"])
+        o1, o2 = a.loc[("distress", "mixed_any")], a.loc[("distress", "has_ar")]
+        out.append(f"- *Length and year fixed effects* (`B_cs_adjusted_odds_ratios.csv`): odds ratio "
+                   f"{o1['odds_ratio']:.1f} {ci(o1['ci_low'], o1['ci_high'], scale=1)} for mixing, "
+                   f"{o2['odds_ratio']:.1f} {ci(o2['ci_low'], o2['ci_high'], scale=1)} for Arabic script.\n")
+    con = _read("B_robust_consensus.csv")
+    if con is not None:
+        c = con[con["group"] == "distress"].set_index("metric")
+        out.append(f"- *Only posts on which both LLMs agree* (`B_robust_consensus.csv`, {int(con['n_agree'].iloc[0]):,} of "
+                   f"{int(con['n_wave1'].iloc[0]):,} wave-1 posts): mixing {_diff_txt(c.loc['mixed_any'])}, Arabic script "
+                   f"{_diff_txt(c.loc['has_ar'])}.\n")
+    v2 = _read("B_robust_v2.csv")
+    v2m = _read("B_robust_v2_meta.json")
+    if v2 is not None and v2m is not None:
+        s = v2[(v2["population"] == "wave-1 posts, strict labels (v2)") & (v2["group"] == "distress")].set_index("metric")
+        p = v2[(v2["population"] == "personal posts only, strict labels (v2)") & (v2["group"] == "distress")].set_index("metric")
+        q = v2[(v2["population"] == "non-distress posts: personal vs not personal") & (v2["group"] == "personal")].set_index("metric")
+        kb = v2m["kappa_v1_v2_binary"]
+        out.append(
+            f"- *Stricter labels* (`B_robust_v2.csv`; a second prompt that counts complaints about the country or economy as "
+            f"\"neither\" unless the author describes their own emotional state; agreement with the first prompt kappa = "
+            f"{kb['kappa']:.2f}): mixing {_diff_txt(s.loc['mixed_any'])}, Arabic script {_diff_txt(s.loc['has_ar'])}.\n")
+        out.append(
+            f"- *Personal posts only*: the same prompt flags whether a post is about the author's own life "
+            f"({pct(v2m['share_personal'])} of posts are). Among personal posts, distress posts vs other personal posts: "
+            f"mixing {_diff_txt(p.loc['mixed_any'])}, Arabic script {_diff_txt(p.loc['has_ar'])}. Among non-distress posts, "
+            f"personal vs impersonal: Arabic script {_diff_txt(q.loc['has_ar'])}. "
+            + ("So personal posts in general lean toward Arabic script, and distress posts lean further. "
+               if excl0(q.loc['has_ar', 'diff_ci_low'], q.loc['has_ar', 'diff_ci_high']) and q.loc['has_ar', 'diff_vs_ref'] > 0
+               and excl0(p.loc['has_ar', 'diff_ci_low'], p.loc['has_ar', 'diff_ci_high']) else "")
+            + ("The Arabic-script gap does not survive this control. "
+               if not excl0(p.loc['has_ar', 'diff_ci_low'], p.loc['has_ar', 'diff_ci_high']) else "") + "\n")
+    return "".join(out) if len(out) > 1 else ""
+
+
+def _sentence_block() -> str:
+    e = _read("E_sentence_script_choice.json")
+    if e is None:
+        return ""
+    w, p = e["within_post_diff"], e["pooled_share_arabic"]
+    sig = excl0(*w["ci95"])
+    return (
+        "\n**Within a post: which sentences are written in Arabic script?**\n\n"
+        "![Sentence-level script choice](results/figures/fig5_sentence_script_choice.png)\n\n"
+        "(`E_sentence_script_choice.json`; "
+        f"{e['n_posts']} distress posts that contain both Arabic-script and Latin-script sentences, {e['n_sentences']:,} "
+        f"sentences, {e['n_feeling_sentences']:,} of them judged by the LLM to express the author's own feelings.) "
+        f"Pooled, {pct(p['feeling'])} of feeling sentences vs {pct(p['other'])} of other sentences are in Arabic script "
+        f"({pts(p['diff'])} {ci(*p['ci95'])}). Comparing sentences within the same post ({e['n_informative_posts']} posts "
+        f"with both kinds of sentence), the share in Arabic script is {pts(w['estimate'])} {ci(*w['ci95'])} higher for "
+        f"feeling sentences; it is higher in {pct(w['share_posts_positive'])} of posts and lower in "
+        f"{pct(w['share_posts_negative'])}. "
+        + ("Within the same person and post, feelings are more often put in Arabic script: the clearest evidence here "
+           "for script choice in emotional disclosure. " if sig and w["estimate"] > 0 else
+           "Within posts there is no clear evidence that feelings are moved into Arabic script. " if not sig else
+           "Within posts, feelings are put in Latin script more often. ")
+        + "The feeling judgement is LLM-assisted; it was instructed to ignore the script.\n")
+
+
+def _community_block() -> str:
+    d = _read("D_community_response.csv")
+    if d is None:
+        return ""
+    a = d[d["posts"] == "all"]
+    g = lambda m, grp: a[(a["metric"] == m) & (a["group"] == grp)].iloc[0]
+    nr, nn = g("n_replies", "distress"), g("n_replies", "neither")
+    zr, zn = g("no_replies", "distress"), g("no_replies", "neither")
+    ra, rn = g("reply_ar", "distress"), g("reply_ar", "neither")
+    acc = d[(d["posts"] == "post contains Arabic script") & (d["group"] == "distress")].iloc[0]
+    acc_n = d[(d["posts"] == "post contains Arabic script") & (d["group"] == "neither")].iloc[0]
+    noar = d[(d["posts"] == "post has no Arabic script") & (d["group"] == "distress")].iloc[0]
+    return (
+        "\n### 5. How the community responds\n"
+        f"Replies by other users (`D_community_response.csv`; the poster's own replies, bots and removed comments "
+        f"excluded; weighted). Distress posts received on average {nr['mean']:.1f} replies vs {nn['mean']:.1f} for other "
+        f"posts ({nr['diff_vs_ref']:+.1f} [{nr['diff_ci_low']:+.1f}, {nr['diff_ci_high']:+.1f}]), and "
+        f"{pct(zr['mean'], 1)} vs {pct(zn['mean'], 1)} received none ({_diff_txt(zr)}): on this subreddit distress posts "
+        f"are {'answered more, not ignored' if zr['diff_vs_ref'] < 0 and excl0(zr['diff_ci_low'], zr['diff_ci_high']) else 'not answered less'}. "
+        f"Replies to distress posts contain Arabic script more often ({pct(ra['mean'])} vs {pct(rn['mean'])}). Much of this "
+        f"is repliers matching the post's language, but among posts that contain Arabic script, replies to distress posts "
+        f"are {'still more often' if excl0(acc['diff_ci_low'], acc['diff_ci_high']) and acc['diff_vs_ref'] > 0 else 'not clearly more often'} "
+        f"in Arabic script ({pct(acc['mean'])} vs {pct(acc_n['mean'])}, {_diff_txt(acc)}); among posts without Arabic "
+        f"script there is {'no clear' if not excl0(noar['diff_ci_low'], noar['diff_ci_high']) else 'a'} difference "
+        f"({_diff_txt(noar)}). Reply counts are as archived and include supportive and unsupportive replies alike.\n")
+
+
 def _mg_summary(mg: pd.DataFrame) -> str:
     ref = "gold (manual), unweighted" if (mg["reference"] == "gold (manual), unweighted").any() else "silver (LLM-assisted), unweighted"
     m = mg[mg["reference"] == ref].set_index(["lang_group", "metric"])["estimate"]
@@ -253,9 +359,7 @@ def build():
         f"{or_ar['odds_ratio']:.1f} {ci(or_ar['ci_low'], or_ar['ci_high'], scale=1)} of containing Arabic script. "
         f"Restricted to posts that use distress vocabulary (a topic-matched comparison with smaller weights), the mixing gap "
         f"is {pts(mixV['diff_vs_ref'])} {ci(mixV['diff_ci_low'], mixV['diff_ci_high'])} while the Arabic-script gap is "
-        f"{pts(arV['diff_vs_ref'])} {ci(arV['diff_ci_low'], arV['diff_ci_high'])}. Loneliness alone (n = "
-        f"{int(cs_row(cs, 'primary', 'all text posts', 'loneliness', 'mixed_any')['n'])}) points the same way but its intervals "
-        f"are too wide to say more: a few heavily weighted posts dominate it.\n\n")
+        f"{pts(arV['diff_vs_ref'])} {ci(arV['diff_ci_low'], arV['diff_ci_high'])}. " + _loneliness_txt(cs) + "\n\n")
     ar_robust = excl0(ar["diff_ci_low"], ar["diff_ci_high"]) and excl0(arV["diff_ci_low"], arV["diff_ci_high"]) \
         and excl0(ar2["diff_ci_low"], ar2["diff_ci_high"]) and ar["diff_vs_ref"] > 0
     if ar_robust:
@@ -275,6 +379,8 @@ def build():
     else:
         R.append("**Reading:** the Arabic-script difference is not consistent across labellers or populations, so no "
                  "script-choice conclusion is drawn.\n")
+    R.append(_robustness_block())
+    R.append(_sentence_block())
     if gold_ok and csg is not None:
         g1 = csg[(csg["group"] != "neither")]
         R.append("\nOn the 200 manual labels (`C_cs_by_gold_label.csv`, weighted): " + "; ".join(
@@ -294,7 +400,8 @@ def build():
             ", with wide intervals. Marriage pressure, often assumed to be central, was rarely tagged "
             f"({pct(t.set_index('theme')['share'].get('marriage_pressure', 0))}).\n")
 
-    R.append("\n### 5. Change over time\n")
+    R.append(_community_block())
+    R.append("\n### 6. Change over time\n")
     if yr is not None:
         y = yr[yr["group"] == "loneliness_lexicon"].set_index("year")
         yd = yr[yr["group"] == "distress_lexicon"].set_index("year")
@@ -308,7 +415,7 @@ def build():
             f"{int(y.loc[2023, 'n']):,} in 2023) because of how the archive was collected, and the lexicon's precision "
             f"was not validated per year.\n")
 
-    R.append("\n### 6. Do off-the-shelf classifiers miss distress in mixed text?\n")
+    R.append("\n### 7. Do off-the-shelf classifiers miss distress in mixed text?\n")
     if mg_ok:
         ref = "gold (manual), unweighted" if (mg["reference"] == "gold (manual), unweighted").any() else "silver (LLM-assisted), unweighted"
         m = mg[mg["reference"] == ref].set_index(["lang_group", "metric"])

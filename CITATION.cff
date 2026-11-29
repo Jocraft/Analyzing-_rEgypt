@@ -1,0 +1,14 @@
+cff-version: 1.2.0
+message: "If you use this code or its lexicons, please cite it as below."
+title: "Loneliness, distress and code-switching on r/Egypt"
+authors:
+  - family-names: "El-Wally"
+    given-names: "Mohamed Yossri"
+date-released: 2026-11-29
+repository-code: "https://github.com/Mohamed-Yossri/Analyzing-_rEgypt"
+abstract: >-
+  A reproducible study of how Egyptians on r/Egypt express loneliness and emotional distress in English,
+  Arabic script and Franco-Arabic (Arabizi): a transparent token-level language tagger, a trilingual
+  loneliness/distress lexicon, LLM-assisted and manual labels, code-switching analysis and a test of
+  off-the-shelf monolingual classifiers on mixed text.
+keywords: [code-switching, Arabizi, Egyptian Arabic, loneliness, mental health, Reddit]

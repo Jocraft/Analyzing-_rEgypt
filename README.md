@@ -47,16 +47,23 @@ and 160 posts (Section 1).
 expressions in English, Arabic script and Arabizi (*lonely / وحيد / wa7eed*, *no one to talk to / مفيش حد /
 mafeesh 7ad*, *depressed / مكتئب / mekta2eb*, *مخنوق / m5no2*), in a *core* (first-person) and a *broad* (topic) tier,
 expanded with terms over-represented in core-matched posts (log-odds with an informative Dirichlet prior) and kept
-only after manual review. (ii) **LLM-assisted labelling** (`src/llm_label.py`) of a stratified sample of 1,500 posts
-(lexicon status x language group, at most 2 posts per author, inverse-probability weights) into *loneliness*,
-*other emotional distress* or *neither* (schema: `docs/labeling_guide.md`), plus theme tags. A second LLM labelled the
-same posts for an agreement check. (iii) **Manual labels**: a 200-post subset, drawn by the same strata without
-looking at LLM output, for the author to label (gold set).
+only after manual review. (ii) **LLM-assisted labelling** (`src/llm_label.py`) of a stratified sample (lexicon status
+x language group, at most 2 posts per author, inverse-probability weights) into *loneliness*, *other emotional
+distress* or *neither* (schema: `docs/labeling_guide.md`), plus theme tags. Wave 1 drew 1,500 posts; wave 2 added
+2,115 more (a census of the lexicon-hit strata and more posts without lexicon hits), which cut the largest sampling
+weight from 172 to 24. (iii) **Manual labels**: a 200-post subset of wave 1, drawn by the same strata without looking
+at LLM output, for the author to label (gold set).
 
 **Analysis** (`src/analysis.py`, `src/stats.py`). Weighted estimates with stratified-bootstrap 95% CIs on the
-sample; author-cluster bootstrap on the full corpus; length- and period-adjusted logistic regressions. **Model-gap
-test** (`src/model_gap.py`): a small English emotion model and a small dialectal-Arabic sentiment model, alone and
-combined, scored per language group.
+sample; author-cluster bootstrap on the full corpus; logistic regressions with length and year fixed effects.
+Robustness: a second, independent LLM; posts on which both LLMs agree; a stricter second prompt that also flags
+whether a post is about the author's own life (to separate *distress* from *personal posts in general*).
+**Within-post script choice** (`src/sentences.py`): in distress posts that mix scripts, each sentence is tagged Arabic
+or Latin script and judged (LLM-assisted, script-blind instruction) for whether it expresses the author's own
+feelings; sentences are compared within the same post. **Community response**: replies from other users (counts,
+unanswered posts, language of replies). **Model-gap test** (`src/model_gap.py`): a small English emotion model and a
+small dialectal-Arabic sentiment model, alone and combined, scored per language group (run on a Colab GPU,
+`notebooks/colab_model_scores.ipynb`).
 
 ## Results
 
@@ -138,9 +145,13 @@ Distress posts per group: English 242, Arabic 292, Mixed/Arabizi 99. Routed syst
   on Arabic-script posts, and a spot check suggests the primary LLM is liberal with Arabic-script complaints. Until
   the 200 manual labels are in, treat the Arabic-script result as preliminary. Theme tags are LLM-assisted and
   unvalidated.
-- **Weights and precision.** Loneliness posts are rare (a few percent of posts); the stratified design makes them
-  numerous in the sample, but a handful of heavily weighted posts from strata without lexicon hits drive the
-  loneliness-only estimates, so their intervals are wide.
+- **Weights and precision.** Loneliness posts are rare (a few percent of posts). The stratified design makes them
+  numerous in the sample, but posts from the large strata without lexicon hits carry big weights; wave 2 cut the
+  largest weight from 172 to 24, yet loneliness-only intervals remain wider than the pooled distress ones.
+- **Sentence-level judgements** (which sentences express the author's feelings) are LLM-assisted and unvalidated;
+  the instruction asks the model to ignore script, but a model that reads emotion more easily in one script would
+  bias the within-post comparison. Sentence splitting relies on punctuation and line breaks.
+- **Community response** counts replies as archived; it says nothing about whether replies were supportive.
 - **Arabizi measurement is noisy** (post-level precision about 0.7, recall about 0.6), mostly because of proper names
   written in Arabizi and Arabic loanwords inside English sentences. Validation labels were produced by Claude (an AI
   assistant) blind to the tagger output, not yet by the author. The token-level test was scored before a final small
@@ -150,7 +161,7 @@ Distress posts per group: English 242, Arabic 292, Mixed/Arabizi 99. Routed syst
 - **Selection.** 48k submissions lost their text to removal or deletion; people may delete distress posts more
   often. How the archive captured text changes over time (e.g. 2023), so yearly shares are descriptive only.
 - **Population.** r/Egypt is English-dominant and skews young, urban, educated and diaspora. Nothing here describes
-  Egyptians in general. Comments were tagged and lexicon-matched but not labelled.
+  Egyptians in general. Comments were tagged and used for reply counts and reply language, but not labelled.
 - **No individual inference.** Labels describe what a post expresses, not a person's mental state. This is not a
   diagnostic tool and should not be used as one.
 
@@ -170,15 +181,17 @@ a cleaned CSV with post IDs and text, and notebook outputs; this history was not
 ## Reproduce
 
 ```bash
-# Python 3.14 (stdlib zstd) e.g. the `Training-env-torch` conda env, or: pip install -r requirements.txt (+ zstandard on <3.14)
-# raw dumps -> data/raw/  (they are in the first commit via Git LFS)
-git lfs fetch origin 96bcbb0 && git checkout 96bcbb0 -- reddit_data/ && mv reddit_data/*.zst data/raw/ && git rm -r -q --cached reddit_data
+# Python 3.14 (stdlib zstd), e.g. the `Training-env-torch` conda env; or pip install -r requirements.txt
+# (+ zstandard on Python < 3.14)
 echo "NVIDIA_KEY=..." > .env          # only needed for new LLM labels; labels are cached in data/cache/
-python run_pipeline.py                # ~30 min on a laptop CPU (+ ~20 min of API calls on a fresh run)
+python run_pipeline.py                # fetches the raw dumps if missing (~237 MB from this repo's Git LFS,
+                                      # SHA-256 checked), then everything else: ~30 min CPU (+ API time on a fresh run)
+python -m pytest -q tests             # unit tests (also run by GitHub Actions on every push)
+python -m src.langtag "ana mesh 3aref, I feel so tired والله"   # try the language tagger on any text
 ```
 
-The pipeline runs `ingest -> tagger -> tag -> lexicon -> sample -> llm -> models -> analysis -> figures -> report`
-and skips (with a message) any stage whose inputs are missing. Two steps need a person:
+The pipeline runs `data -> ingest -> tagger -> tag -> lexicon -> sample -> llm -> models -> analysis -> figures ->
+report` and skips (with a message) any stage whose inputs are missing. Two steps need a person:
 
 1. **Manual labels.** Open `data/labeling/label_tool.html` in a browser, label the 200 posts (keys 1/2/3, about an
    hour), export `manual_labels_200_filled.csv` into `data/labeling/`, then `python run_pipeline.py --from analysis`.
@@ -193,10 +206,12 @@ slightly: the model is deterministic in principle (temperature 0) but the provid
 ## Repository layout
 
 ```
-src/            pipeline code (ingest, tagger, lexicon, sampling, LLM labels, model gap, analysis, figures, report)
+src/            pipeline code (data, ingest, tagger, lexicon, sampling, LLM labels, sentences, model gap,
+                analysis, figures, report)
 src/lexicons/   tagger word lists and the trilingual loneliness/distress lexicon (with source = seed / expansion)
 results/        aggregate tables and figures (no text, no identifiers) + HEADLINE.md
 notebooks/      Colab notebook for the classifier scores
+tests/          unit tests (synthetic strings only)
 docs/           labelling guide
 data/           local only, gitignored: raw dumps, processed tables, caches, labelling files
 legacy/         the original course project (December 2024)
@@ -206,9 +221,13 @@ legacy/         the original course project (December 2024)
 
 - Finish the gold set and report LLM-vs-human agreement per language group; if the LLM is more liberal on Arabic
   posts, re-estimate with the human labels as the reference.
-- Ask Q2 as a script-choice question and model it at the sentence level (which sentences of a post move to Arabic?).
-- Test the same questions on a corpus where Arabizi is common (e.g. Egyptian Twitter/X or Facebook comments).
-- Extend the model-gap test to a multilingual model and to models fine-tuned on Arabic mental-health data.
+- Validate the sentence-level feeling judgements by hand (a few hundred sentences, balanced by script), since they
+  carry the within-post result.
+- Classify replies (supportive / dismissive / advice) to ask whether people writing in Arabic receive different
+  support than people writing in English.
+- Test the same questions on a corpus where Arabizi is common (e.g. Egyptian Facebook comments).
+- Extend the model-gap test to a multilingual model, and train a small multilingual detector on the LLM labels,
+  evaluated against the manual labels per language group.
 
 ## Credit
 

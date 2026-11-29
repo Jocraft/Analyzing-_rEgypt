@@ -1,0 +1,15 @@
+metric,posts,group,n,mean,ci_low,ci_high,diff_vs_ref,diff_ci_low,diff_ci_high,p_boot_two_sided,ref
+n_replies,all,distress,787,19.2912,15.6601,23.2174,7.0142,2.9849,11.4477,0.0020,neither
+n_replies,all,neither,1410,12.2771,10.8095,13.9180,,,,,neither
+no_replies,all,distress,787,0.0493,0.0213,0.0877,-0.0482,-0.0843,-0.0056,0.0280,neither
+no_replies,all,neither,1410,0.0975,0.0746,0.1207,,,,,neither
+log_replies,all,distress,787,2.3535,2.1734,2.5412,0.4575,0.2732,0.6597,0.0000,neither
+log_replies,all,neither,1410,1.8959,1.8084,1.9776,,,,,neither
+reply_ar,all,distress,751,0.5489,0.4880,0.6041,0.2449,0.1779,0.3103,0.0000,neither
+reply_ar,all,neither,1283,0.3040,0.2820,0.3247,,,,,neither
+reply_az,all,distress,751,0.0264,0.0207,0.0327,-0.0218,-0.0343,-0.0097,0.0000,neither
+reply_az,all,neither,1283,0.0482,0.0383,0.0588,,,,,neither
+reply_ar,post contains Arabic script,distress,474,0.7713,0.7237,0.8158,0.0936,0.0322,0.1554,0.0040,neither
+reply_ar,post contains Arabic script,neither,645,0.6777,0.6444,0.7133,,,,,neither
+reply_ar,post has no Arabic script,neither,638,0.0962,0.0766,0.1184,,,,,neither
+reply_ar,post has no Arabic script,distress,277,0.0854,0.0514,0.1404,-0.0108,-0.0521,0.0475,0.6140,neither

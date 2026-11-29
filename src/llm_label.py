@@ -69,6 +69,30 @@ Return ONLY a JSON array, one object per post, in order:
 [{{"i": 1, "label": "...", "themes": [...], "confidence": 2}}, ...]"""
 
 
+# Prompt v2 (robustness check, wave 1 only): a stricter boundary for "other_distress" (complaints about the
+# country / economy / society are "neither" unless the author describes their own emotional state) and a
+# "personal" flag, to test whether Arabic script tracks distress or simply personal posts.
+SYSTEM_V2 = """You annotate Reddit posts from r/Egypt for an academic study. Posts may be in English, Egyptian
+Arabic (Arabic script), Franco-Arabic / Arabizi (Latin letters with digits: 3=ع, 7=ح, 2=ء or ق, 5=خ), or a mix.
+
+For each post give:
+1. "label", exactly one of:
+   - "loneliness": the AUTHOR explicitly describes their OWN loneliness or social isolation (feeling alone or
+     lonely, no one to talk to, no friends, left out, disconnected). Takes precedence over other_distress.
+   - "other_distress": the AUTHOR explicitly describes their OWN emotional state of distress: sadness,
+     depression, anxiety or panic, hopelessness, despair, burnout, feeling broken or suffocated, grief,
+     crying, self-harm or suicidal thoughts.
+   - "neither": everything else. Be strict: frustration, anger or complaints about the country, the economy,
+     prices, the government, bureaucracy, society or other people are "neither" UNLESS the author also
+     describes their own emotional state as above. Posts about other people's problems, news, opinions,
+     jokes and requests for information or recommendations are "neither".
+2. "personal": true if the post is mainly about the author's own life or situation (a personal story,
+   personal question or personal experience), false if it is general discussion, news, opinion about society,
+   a meme/joke, or a request for information that is not about the author's own situation.
+
+Return ONLY a JSON array, one object per post, in order: [{"i": 1, "label": "...", "personal": true}, ...]"""
+
+
 def load_keys():
     env = ROOT / ".env"
     if env.exists():
@@ -128,8 +152,11 @@ class Client:
             print("model listing failed:", e)
         return prefs[0]
 
-    def chat(self, user: str, max_tokens: int) -> str:
-        for attempt in range(6):
+    def chat(self, user: str, max_tokens: int, system: str | None = None, attempts: int = 10) -> str:
+        """One completion with rate limiting and exponential backoff. Raises RuntimeError after `attempts`
+        failures; callers skip that batch (it is retried on the next run because nothing is cached for it)."""
+        last_status = None
+        for attempt in range(attempts):
             wait = self.min_interval - (time.time() - self.last)
             if wait > 0:
                 time.sleep(wait)
@@ -138,16 +165,17 @@ class Client:
                 extra = {"chat_template_kwargs": {"enable_thinking": False}} if "nemotron" in self.model else {}
                 r = self.http.post(f"{self.url}/chat/completions", json=dict(
                     model=self.model, temperature=0, max_tokens=max_tokens,
-                    messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], **extra))
+                    messages=[{"role": "system", "content": system or SYSTEM}, {"role": "user", "content": user}], **extra))
+                last_status = r.status_code
                 if r.status_code in (429, 500, 502, 503, 504):
-                    time.sleep(min(60, 2 ** attempt * 3))
+                    time.sleep(min(90, 2 ** attempt * 3))
                     continue
                 r.raise_for_status()
-                return r.json()["choices"][0]["message"]["content"]
-            except httpx.HTTPError as e:
-                print("request error:", e)
-                time.sleep(min(60, 2 ** attempt * 3))
-        raise RuntimeError("API failed repeatedly")
+                return r.json()["choices"][0]["message"]["content"] or ""
+            except (httpx.HTTPError, KeyError, ValueError) as e:
+                print("request error:", type(e).__name__, str(e)[:120])
+                time.sleep(min(90, 2 ** attempt * 3))
+        raise RuntimeError(f"API failed {attempts} times (last HTTP status {last_status})")
 
 
 def parse(content: str, n: int) -> list[dict] | None:
@@ -189,13 +217,21 @@ def run(provider: str, max_requests: int, model: str | None = None, sample_file:
             break
         batch = pending[b:b + BATCH]
         user = "\n\n".join(f"### Post {i}\n{t}" for i, (_, t, _) in enumerate(batch, 1))
-        content = client.chat(user, max_tokens=70 * len(batch) + 50)
+        try:
+            content = client.chat(user, max_tokens=70 * len(batch) + 50)
+        except RuntimeError as e:
+            print("batch skipped:", e)
+            n_req += 1
+            continue
         n_req += 1
         parsed = parse(content, len(batch))
         if parsed is None:  # retry one by one
             parsed = []
             for _, t, _ in batch:
-                c1 = client.chat(f"### Post 1\n{t}", max_tokens=120)
+                try:
+                    c1 = client.chat(f"### Post 1\n{t}", max_tokens=120)
+                except RuntimeError:
+                    c1 = ""
                 n_req += 1
                 p1 = parse(c1, 1)
                 parsed.append(p1[0] if p1 else None)
@@ -233,3 +269,75 @@ if __name__ == "__main__":
     ap.add_argument("--export-only", action="store_true")
     a = ap.parse_args()
     export() if a.export_only else run(a.provider, a.max_requests, a.model)
+
+
+# ------------------------------------------------------------------------------------------------
+# Prompt v2 (robustness): stricter distress boundary + "personal" flag, wave 1 only, separate cache.
+# ------------------------------------------------------------------------------------------------
+V2_CACHE = CACHE / "llm_labels_v2.jsonl"
+
+
+def _parse_v2(content: str, n: int):
+    m = re.search(r"\[.*\]", content, re.S)
+    if not m:
+        return None
+    try:
+        arr = json.loads(m.group(0))
+    except json.JSONDecodeError:
+        return None
+    out = {}
+    for o in arr:
+        try:
+            i = int(o.get("i"))
+        except (TypeError, ValueError):
+            continue
+        lab = str(o.get("label", "")).strip().lower()
+        pers = o.get("personal")
+        if lab in LABELS and isinstance(pers, bool):
+            out[i] = dict(label=lab, personal=pers)
+    return [out.get(i) for i in range(1, n + 1)]
+
+
+def run_v2(max_requests: int = 260, model: str = PRIMARY_MODEL):
+    samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
+    if "wave" in samp.columns:
+        samp = samp[samp["wave"] == 1]
+    cache = Cache(V2_CACHE)
+    client = Client("nim", model)
+    todo = [(r.sample_id, truncate(r.text)) for r in samp.itertuples()]
+    pending = [(sid, t, text_key(t)) for sid, t in todo if cache.d.get((client.model, "v2", text_key(t))) is None]
+    print(f"v2: {len(todo)} posts, {len(pending)} pending ({client.model})")
+    n_req = 0
+    for b in range(0, len(pending), BATCH):
+        if n_req >= max_requests:
+            break
+        batch = pending[b:b + BATCH]
+        user = "\n\n".join(f"### Post {i}\n{t}" for i, (_, t, _) in enumerate(batch, 1))
+        try:
+            parsed = _parse_v2(client.chat(user, max_tokens=40 * len(batch) + 50, system=SYSTEM_V2), len(batch))
+        except RuntimeError as e:
+            print("v2 batch skipped:", e)
+            parsed = None
+        n_req += 1
+        if parsed is None:
+            parsed = [None] * len(batch)
+        for (sid, t, k), p in zip(batch, parsed):
+            if p is not None:
+                cache.put(dict(model=client.model, prompt_version="v2", key=k, **p))
+        if n_req % 20 == 0:
+            print(f"v2: {n_req} requests")
+    export_v2()
+
+
+def export_v2():
+    samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
+    cache = Cache(V2_CACHE)
+    rows = []
+    for r in samp.itertuples():
+        k = text_key(truncate(r.text))
+        for (m, pv, key), c in cache.d.items():
+            if key == k and pv == "v2":
+                rows.append(dict(sample_id=r.sample_id, model=m, v2_label=c["label"], v2_personal=c["personal"]))
+    out = pd.DataFrame(rows).drop_duplicates(["sample_id", "model"])
+    out.to_parquet(PROCESSED / "llm_labels_v2.parquet", index=False)
+    print("v2 exported:", len(out), out["v2_label"].value_counts().to_dict() if len(out) else {})

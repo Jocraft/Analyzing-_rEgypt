@@ -104,8 +104,24 @@ def load_silver(model: str | None = None):
     samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
     s = samp.merge(lab[lab["model"] == model][["sample_id", "llm_label", "llm_themes", "llm_conf"]], on="sample_id")
     s["label2"] = np.where(s["llm_label"] == "neither", "neither", "distress")   # loneliness OR other distress
+    # A labeller that only covered wave 1 must use the wave-1 design weights.
+    if "wave" in s.columns and (s["wave"] == 1).all() and (samp["wave"] == 2).any():
+        s["weight"] = s["weight_w1"]
+        s.attrs["waves"] = "wave 1 only"
+    else:
+        s.attrs["waves"] = "all waves" if "wave" in s.columns else "wave 1"
     s.attrs["model"] = model
     return s
+
+
+def _year_covars(s: pd.DataFrame) -> pd.DataFrame:
+    """log length + year fixed effects (years before 2017 pooled; 2023 is the reference)."""
+    yb = s["year"].clip(lower=2016)
+    years = sorted(yb.unique())
+    cov = {"log_len": np.log(s["n_lang"].to_numpy())}
+    for y in years[:-1]:
+        cov[f"y{y}"] = (yb == y).astype(float).to_numpy()
+    return pd.DataFrame(cov, index=s.index)
 
 
 def _cs_table(s: pd.DataFrame, label_col: str, population: str, labeller: str) -> pd.DataFrame:
@@ -167,15 +183,25 @@ def sample_level():
                              ci_low=r["ci_low"].iloc[0], ci_high=r["ci_high"].iloc[0]))
     _save(pd.DataFrame(comp), "B_mixed_composition.csv")
 
-    covars = pd.DataFrame({"log_len": np.log(s["n_lang"]), "post2020": (s["year"] >= 2020).astype(float)})
+    covars = _year_covars(s)
     adj = []
     for lab, col in [("loneliness", "llm_label"), ("other_distress", "llm_label"), ("distress", "label2")]:
         sel = s[col].isin([lab, "neither"]).to_numpy()
         for m in ["mixed_any", "mixed_2tok", "has_ar", "has_az"]:
             r = adjusted_logit(s.loc[sel, m], s.loc[sel, col] == lab, covars[sel],
                                weights=s.loc[sel, "weight"], strata=s.loc[sel, "stratum"].to_numpy(), B=300)
-            adj.append(dict(group=lab, metric=m, covariates="log length, post-2020", **r))
+            adj.append(dict(group=lab, metric=m, covariates="log length, year fixed effects", **r))
     _save(pd.DataFrame(adj), "B_cs_adjusted_odds_ratios.csv")
+
+    # Robustness 1: posts on which both LLM labellers agree (distress vs neither), wave 1, wave-1 weights.
+    s2 = load_silver(SECOND_MODEL)
+    if s2 is not None:
+        j = s[s["wave"] == 1].merge(s2[["sample_id", "label2"]].rename(columns={"label2": "l2b"}), on="sample_id")
+        j["weight"] = j["weight_w1"]
+        agree = j[j["label2"] == j["l2b"]]
+        rob = _cs_table(agree, "label2", "wave-1 posts where both LLMs agree", "consensus")
+        rob["n_wave1"], rob["n_agree"] = len(j), len(agree)
+        _save(rob, "B_robust_consensus.csv")
 
     # Lexicon (version used to draw the sample) as a detector, against LLM labels (weighted).
     s["distress"] = s["label2"] == "distress"
@@ -283,9 +309,87 @@ def gold_level():
     print("C done", json.dumps({k: out[k] for k in out if k.startswith("kappa")}, default=float)[:400])
 
 
+def robustness_v2():
+    """Prompt-v2 labels (stricter distress boundary + 'personal' flag), wave 1, wave-1 weights."""
+    p = PROCESSED / "llm_labels_v2.parquet"
+    s = load_silver()
+    if s is None or not p.exists():
+        print("v2 robustness skipped")
+        return
+    v2 = pd.read_parquet(p)
+    j = s[s["wave"] == 1].merge(v2[["sample_id", "v2_label", "v2_personal"]], on="sample_id")
+    if len(j) < 100:
+        print("v2 robustness skipped: too few v2 labels")
+        return
+    j["weight"] = j["weight_w1"]
+    j["v2_bin"] = np.where(j["v2_label"] == "neither", "neither", "distress")
+    j["personal"] = np.where(j["v2_personal"], "personal", "not_personal")
+    tabs = [_cs_table(j, "v2_bin", "wave-1 posts, strict labels (v2)", "v2 strict")]
+    pers = j[j["v2_personal"]]
+    tabs.append(_cs_table(pers, "v2_bin", "personal posts only, strict labels (v2)", "v2 strict"))
+    neither = j[j["v2_bin"] == "neither"].copy()
+    neither["personal_vs"] = np.where(neither["v2_personal"], "personal", "neither")   # ref = not personal
+    t = _cs_table(neither, "personal_vs", "non-distress posts: personal vs not personal", "v2 strict")
+    tabs.append(t)
+    out = pd.concat(tabs)
+    _save(out, "B_robust_v2.csv")
+    bin_ = lambda x: np.where(x == "neither", "neither", "distress")
+    meta = dict(n=int(len(j)), v2_label_counts=j["v2_label"].value_counts().to_dict(),
+                share_personal=float(j["v2_personal"].mean()),
+                kappa_v1_v2_binary=kappa_ci(bin_(j["llm_label"]), bin_(j["v2_label"])),
+                kappa_v1_v2_3class=kappa_ci(j["llm_label"], j["v2_label"], LABEL_ORDER),
+                v1_distress_relabelled_neither_by_language={g: float(((d["label2"] == "distress") & (d["v2_bin"] == "neither")).sum()
+                                                                     / max(1, (d["label2"] == "distress").sum()))
+                                                            for g, d in j.groupby("lang_group")})
+    (TABLES / "B_robust_v2_meta.json").write_text(json.dumps(meta, indent=2, default=float), encoding="utf-8")
+    print("v2 robustness done")
+
+
+def community_level():
+    """How does r/Egypt respond to loneliness / distress posts? Replies by other users (the poster's own
+    replies, bots and removed/deleted comments excluded), weighted to the corpus, LLM-assisted labels."""
+    s = load_silver()
+    if s is None:
+        print("community skipped: no LLM labels yet")
+        return
+    sub = pd.read_parquet(PROCESSED / "submissions_tagged.parquet", columns=["id", "author_hash"])
+    s = s.assign(post_id=sub.loc[s["doc"], "id"].to_numpy(), post_author=sub.loc[s["doc"], "author_hash"].to_numpy())
+    ct = pd.read_parquet(PROCESSED / "comments_tagged.parquet",
+                         columns=["link_id", "author_hash", "has_ar", "has_az", "n_lang"])
+    ct = ct[ct["link_id"].isin(set(s["post_id"]))]
+    ct = ct.merge(s[["post_id", "post_author"]], left_on="link_id", right_on="post_id")
+    ct = ct[(ct["author_hash"] != ct["post_author"]) | ct["author_hash"].isna()]
+    per = ct.groupby("link_id").agg(n_replies=("n_lang", "size"))
+    lang = ct[ct["n_lang"] >= 3].groupby("link_id").agg(reply_ar=("has_ar", "mean"), reply_az=("has_az", "mean"))
+    s = s.merge(per, left_on="post_id", right_index=True, how="left").merge(lang, left_on="post_id", right_index=True, how="left")
+    s["n_replies"] = s["n_replies"].fillna(0)
+    s["no_replies"] = (s["n_replies"] == 0).astype(float)
+    s["log_replies"] = np.log1p(s["n_replies"])
+    rows = []
+    for m, d in [("n_replies", s), ("no_replies", s), ("log_replies", s),
+                 ("reply_ar", s[s["reply_ar"].notna()]), ("reply_az", s[s["reply_az"].notna()])]:
+        r = group_means(d[m].astype(float), d["label2"], weights=d["weight"], strata=d["stratum"], ref="neither", B=1000)
+        r.insert(0, "metric", m)
+        r.insert(1, "posts", "all")
+        rows.append(r)
+    # language accommodation: Arabic-script replies to posts that do / do not contain Arabic script
+    for has, name in [(True, "post contains Arabic script"), (False, "post has no Arabic script")]:
+        d = s[(s["has_ar"] == has) & s["reply_ar"].notna()]
+        r = group_means(d["reply_ar"].astype(float), d["label2"], weights=d["weight"], strata=d["stratum"], ref="neither", B=1000)
+        r.insert(0, "metric", "reply_ar")
+        r.insert(1, "posts", name)
+        rows.append(r)
+    _save(pd.concat(rows), "D_community_response.csv")
+    print("community done")
+
+
 def main():
     corpus_level()
     sample_level()
+    robustness_v2()
+    community_level()
+    from .sentences import analyse as sentence_analyse
+    sentence_analyse()
     gold_level()
 
 
