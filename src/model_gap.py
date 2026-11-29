@@ -179,10 +179,14 @@ def main(device: str = "cpu"):
             r, t = evaluate(f"silver (LLM-assisted), {name}", s, "distress", w, "stratum")
             all_rows.append(r); all_tests.append(t)
 
+    from . import analysis
+    analysis.gold_level()          # (re)writes gold_labels.parquet from the manual sheet, if there are labels
     gold_path = PROCESSED / "gold_labels.parquet"
     if gold_path.exists():
         gl = pd.read_parquet(gold_path)
-        g = df.merge(gl[["sample_id", "gold_label"]], on="sample_id")
+        # weights recomputed from the posts actually labelled (written by analysis.gold_level)
+        g = df.drop(columns=["gold_weight"], errors="ignore").merge(
+            gl[["sample_id", "gold_label", "gold_weight"]], on="sample_id")
         g["distress"] = g["gold_label"].isin(["loneliness", "other_distress"])
         # unweighted = recall over the labelled distress posts (primary for this test: with 200 posts,
         # a single no-lexicon-hit post can carry a weight > 1,000); weighted = corpus-representative

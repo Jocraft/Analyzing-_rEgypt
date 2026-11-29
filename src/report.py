@@ -387,7 +387,7 @@ def build():
     if gold_ok:
         kg, kb = gold["kappa_3class"], gold["kappa_binary_distress"]
         R.append(
-            f"- **Manual (gold) labels** (`C_gold_agreement.json`): {gold['n_gold']} posts labelled by the author "
+            f"- **Manual (gold) labels** (`C_gold_agreement.json`): {gold['n_gold']} of {gold.get('n_gold_planned', 200)} planned posts labelled by the author "
             f"({gold['n_unsure']} marked unsure). LLM vs author: Cohen's kappa = {kg['kappa']:.2f} {ci(kg['ci_low'], kg['ci_high'], scale=1)} "
             f"(3 classes), {kb['kappa']:.2f} {ci(kb['ci_low'], kb['ci_high'], scale=1)} (distress vs neither); raw agreement "
             f"{pct(kg['raw_agreement'])}. By language group: "

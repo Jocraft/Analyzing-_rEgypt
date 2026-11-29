@@ -307,10 +307,15 @@ def gold_level():
     key = pd.read_parquet(LABELING / "manual_key.parquet")
     g = m.merge(key, on="item")
     samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
-    g = g.merge(samp[["sample_id", "lang_group", "lex_status", "stratum", "gold_weight"] + list(CS_METRICS)], on="sample_id")
-    g[["sample_id", "gold_label", "unsure"]].to_parquet(PROCESSED / "gold_labels.parquet", index=False)
-    out = dict(n_gold=int(len(g)), n_unsure=int((g["unsure"].astype(str).str.strip() != "").sum()),
-               gold_label_counts=g["gold_label"].value_counts().to_dict())
+    g = g.merge(samp[["sample_id", "lang_group", "lex_status", "stratum"] + list(CS_METRICS)], on="sample_id")
+    # Weights from the posts actually labelled (a partial gold set is fine): N_stratum / n_labelled_in_stratum.
+    des = pd.read_csv(TABLES / "sample_design.csv")
+    N_pop = dict(zip(des["lex_status"] + "|" + des["lang_group"], des["N_population"]))
+    g["gold_weight"] = g["stratum"].map(N_pop) / g["stratum"].map(g["stratum"].value_counts())
+    g[["sample_id", "gold_label", "unsure", "gold_weight"]].to_parquet(PROCESSED / "gold_labels.parquet", index=False)
+    out = dict(n_gold=int(len(g)), n_gold_planned=200, n_unsure=int((g["unsure"].astype(str).str.strip() != "").sum()),
+               gold_label_counts=g["gold_label"].value_counts().to_dict(),
+               strata_without_labels=sorted(set(N_pop) - set(g["stratum"])))
 
     s = load_silver()
     if s is not None:

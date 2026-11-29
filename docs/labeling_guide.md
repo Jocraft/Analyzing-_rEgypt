@@ -18,6 +18,10 @@ Notes
 
 ## How to label (about 60-75 minutes for 200 posts)
 
+Short on time? Label as many as you can, in the order shown (the order is random). Around 100 posts already gives
+a usable agreement check; the analysis re-weights by the posts actually labelled in each stratum and every table
+reports the real count (`n_gold` of 200 planned).
+
 1. Open `data/labeling/label_tool.html` in a browser (it works offline; nothing is uploaded).
 2. Read each post and press `1` (loneliness), `2` (other distress) or `3` (neither); `U` toggles
    *unsure*; arrow keys move between posts. Progress is saved in the browser as you go.

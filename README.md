@@ -227,7 +227,7 @@ python -m src.langtag "ana mesh 3aref, I feel so tired والله"   # try the l
 The pipeline runs `data -> ingest -> tagger -> tag -> lexicon -> sample -> llm -> models -> analysis -> figures ->
 report` and skips (with a message) any stage whose inputs are missing. Two steps need a person:
 
-1. **Manual labels.** Open `data/labeling/label_tool.html` in a browser, label the 200 posts (keys 1/2/3, about an
+1. **Manual labels.** Open `data/labeling/label_tool.html` in a browser, label the 200 posts, or as many as you can (keys 1/2/3, about an
    hour), export `manual_labels_200_filled.csv` into `data/labeling/`, then `python run_pipeline.py --from models`.
 2. **Model scores.** Open
    [`notebooks/colab_model_scores.ipynb`](https://colab.research.google.com/github/Mohamed-Yossri/Analyzing-_rEgypt/blob/main/notebooks/colab_model_scores.ipynb)
