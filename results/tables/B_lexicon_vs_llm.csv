@@ -1,4 +1,4 @@
 detector,lexicon_version,precision,recall,n
-loneliness core lexicon vs LLM loneliness,v1 (sampling),0.3471,0.2565,1500
-any core lexicon vs LLM distress (either),v1 (sampling),0.5519,0.2367,1500
-core+broad lexicon vs LLM distress (either),v1 (sampling),0.4531,0.4371,1500
+loneliness core lexicon vs LLM loneliness,v1 (sampling),0.3333,0.2752,3615
+any core lexicon vs LLM distress (either),v1 (sampling),0.5428,0.2183,3615
+core+broad lexicon vs LLM distress (either),v1 (sampling),0.4410,0.3991,3615

@@ -1,5 +1,5 @@
 group,among,metric,n,share,ci_low,ci_high
-distress,posts that mix languages,has_ar,248,0.9133,0.8631,0.9496
-distress,posts that mix languages,has_az,248,0.2776,0.0928,0.4573
-neither,posts that mix languages,has_ar,358,0.7716,0.6939,0.8578
-neither,posts that mix languages,has_az,358,0.2881,0.2126,0.3526
+distress,posts that mix languages,has_ar,390,0.7724,0.7001,0.8496
+distress,posts that mix languages,has_az,390,0.3197,0.2370,0.3947
+neither,posts that mix languages,has_ar,705,0.6937,0.6565,0.7350
+neither,posts that mix languages,has_az,705,0.3548,0.3108,0.3960

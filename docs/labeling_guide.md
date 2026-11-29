@@ -22,7 +22,8 @@ Notes
 2. Read each post and press `1` (loneliness), `2` (other distress) or `3` (neither); `U` toggles
    *unsure*; arrow keys move between posts. Progress is saved in the browser as you go.
 3. Press **Export CSV** and save `manual_labels_200_filled.csv` into `data/labeling/`.
-4. Run `python run_pipeline.py --from analysis` (or `--from models` to also refresh the model-gap test).
+4. Run `python run_pipeline.py --from models`: it recomputes the model-gap test on your labels, all analyses, the
+   figures, the README numbers and `results/HEADLINE.md` (about 6 minutes, no API calls).
 
 Alternatively, fill the `label` column of `data/labeling/manual_labels_200.csv` directly with
 `L`, `D` or `N` (and `x` in `unsure`). Both files are local and gitignored: they contain post text.

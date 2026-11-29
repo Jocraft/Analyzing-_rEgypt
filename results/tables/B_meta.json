@@ -1,6 +1,6 @@
 {
   "primary_model": "nvidia/nemotron-3-ultra-550b-a55b",
-  "n_labelled": 1500,
+  "n_labelled": 3615,
   "note": "LLM-assisted labels; estimates weighted to the corpus with the sampling weights",
   "second_model": "nvidia/nemotron-3.5-lightning-30b-a3b",
   "llm_llm_kappa_3class": {
@@ -59,9 +59,9 @@
   },
   "label_counts": {
     "primary": {
-      "neither": 867,
-      "other_distress": 407,
-      "loneliness": 226
+      "neither": 2490,
+      "other_distress": 757,
+      "loneliness": 368
     },
     "second": {
       "neither": 702,

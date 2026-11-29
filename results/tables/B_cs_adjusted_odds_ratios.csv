@@ -1,13 +1,13 @@
 group,metric,covariates,odds_ratio,ci_low,ci_high,n,B
-loneliness,mixed_any,"log length, post-2020",3.1425,0.9752,7.9002,1093,300
-loneliness,mixed_2tok,"log length, post-2020",4.4693,1.1811,10.5876,1093,300
-loneliness,has_ar,"log length, post-2020",3.2223,0.7435,12.1183,1093,300
-loneliness,has_az,"log length, post-2020",4.8202,0.5540,14.0905,1093,300
-other_distress,mixed_any,"log length, post-2020",1.6936,0.8099,3.5517,1274,300
-other_distress,mixed_2tok,"log length, post-2020",1.8606,0.7079,4.2819,1274,300
-other_distress,has_ar,"log length, post-2020",4.5129,1.6848,14.0225,1274,300
-other_distress,has_az,"log length, post-2020",0.7295,0.2568,3.3144,1274,300
-distress,mixed_any,"log length, post-2020",2.0066,1.0327,3.8854,1500,300
-distress,mixed_2tok,"log length, post-2020",2.3778,1.0710,4.7754,1500,300
-distress,has_ar,"log length, post-2020",3.9940,1.7553,8.9791,1500,300
-distress,has_az,"log length, post-2020",1.8207,0.4407,6.8477,1500,300
+loneliness,mixed_any,"log length, year fixed effects",1.3743,0.8543,2.2606,2858,300
+loneliness,mixed_2tok,"log length, year fixed effects",1.6153,0.9809,2.6171,2858,300
+loneliness,has_ar,"log length, year fixed effects",0.7937,0.4525,1.5652,2858,300
+loneliness,has_az,"log length, year fixed effects",2.0265,0.7747,4.3797,2858,300
+other_distress,mixed_any,"log length, year fixed effects",1.2733,0.9341,1.8030,3247,300
+other_distress,mixed_2tok,"log length, year fixed effects",1.2444,0.8814,1.7492,3247,300
+other_distress,has_ar,"log length, year fixed effects",2.8723,2.0126,4.1765,3247,300
+other_distress,has_az,"log length, year fixed effects",1.5465,0.7551,3.0221,3247,300
+distress,mixed_any,"log length, year fixed effects",1.2896,0.9684,1.8107,3615,300
+distress,mixed_2tok,"log length, year fixed effects",1.3143,0.9718,1.7966,3615,300
+distress,has_ar,"log length, year fixed effects",2.0471,1.4336,2.9892,3615,300
+distress,has_az,"log length, year fixed effects",1.6849,1.0376,2.6956,3615,300

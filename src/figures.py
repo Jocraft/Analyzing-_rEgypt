@@ -147,6 +147,51 @@ def fig_model_gap():
     plt.close(fig)
 
 
+def fig_time():
+    """Two panels: (A) the language of r/Egypt text posts by year (tagger, whole corpus);
+    (B) weighted share of posts labelled loneliness / other distress by period (LLM-assisted)."""
+    pl, pp = TABLES / "A_yearly_language.csv", TABLES / "B_prevalence_by_period.csv"
+    if not (pl.exists() and pp.exists()):
+        return
+    yl = pd.read_csv(pl)
+    yl = yl[(yl["year"] >= 2013) & (yl["n"] >= 250)]
+    bp = pd.read_csv(pp)
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 3.9), dpi=200, gridspec_kw={"width_ratios": [1.5, 1]})
+    for m, col, name in [("has_ar", C2, "Contains Arabic script"), ("mixed_any", C1, "Mixes >= 2 languages"),
+                         ("has_az", C3, "Contains Arabizi")]:
+        a1.fill_between(yl["year"], yl[f"{m}_ci_low"] * 100, yl[f"{m}_ci_high"] * 100, color=col, alpha=0.15, lw=0)
+        a1.plot(yl["year"], yl[m] * 100, color=col, lw=2, marker="o", ms=4, mec="white", mew=1, label=name)
+    a1.set_xticks(yl["year"], [f"{a}\n{b:,}" for a, b in zip(yl["year"], yl["n"])], fontsize=7)
+    a1.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    a1.set_title("A. Language of r/Egypt text posts, by year (all posts; 2nd row = n)", loc="left", fontsize=9, color=TEXT)
+    a1.legend(frameon=False, fontsize=7.5, loc="upper left", labelcolor=TEXT)
+    periods = ["2008-2019", "2020-2021", "2022-2023"]
+    off = {"loneliness": -0.13, "other_distress": 0.13}
+    for lab, col, name in [("loneliness", C1, "Loneliness"), ("other_distress", C2, "Other distress")]:
+        x = bp[bp["label"] == lab].set_index("group").reindex(periods)
+        xs = np.arange(len(periods)) + off[lab]
+        a2.errorbar(xs, x["mean"] * 100, yerr=[(x["mean"] - x["ci_low"]) * 100, (x["ci_high"] - x["mean"]) * 100],
+                    fmt="o", ms=6, color=col, elinewidth=1.8, capsize=0, mec="white", mew=1.2, label=name)
+    a2.set_xticks(range(len(periods)), periods, fontsize=8, color=TEXT)
+    a2.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    a2.set_title("B. Posts labelled as distress, by period (weighted)", loc="left", fontsize=9, color=TEXT)
+    a2.legend(frameon=False, fontsize=7.5, loc="upper left", labelcolor=TEXT)
+    for ax in (a1, a2):
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.spines[["left", "bottom"]].set_color(GRID)
+        ax.tick_params(colors=TEXT2, labelsize=7.5, length=0)
+        ax.grid(axis="y", color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+        ax.set_ylim(bottom=0)
+    fig.suptitle("r/Egypt moved toward Arabic, and distress posts became more common", x=0.01, ha="left",
+                 fontsize=11.5, color=TEXT, fontweight="bold")
+    fig.text(0.01, 0.005, "A: tagger output, Wilson 95% CIs. B: LLM-assisted labels, 95% stratified-bootstrap CIs. How the "
+             "archive captured text differs by year; read both panels as descriptive.", fontsize=7, color=TEXT2)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(FIGURES / "fig3_time.png", facecolor="white")
+    plt.close(fig)
+
+
 def fig_trends():
     p = TABLES / "A_yearly_shares.csv"
     if not p.exists():
@@ -241,7 +286,7 @@ def main():
            "Groups defined by the trilingual lexicon only; author-cluster bootstrap 95% CIs",
            "figA_codeswitching_by_lexicon_group.png")
     fig_model_gap()
-    fig_trends()
+    fig_time()
     fig_themes()
     print("figures written:", sorted(p.name for p in FIGURES.glob("*.png")))
 

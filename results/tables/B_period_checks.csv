@@ -1,0 +1,15 @@
+check,period,group,n,distress_share
+removed vs kept,2008-2019,kept,675,0.0388
+removed vs kept,2020-2021,kept,699,0.0420
+removed vs kept,2020-2021,removed (text captured),15,0.0000
+removed vs kept,2022-2023,kept,2100,0.1656
+removed vs kept,2022-2023,removed (text captured),126,0.1067
+by language group,2008-2019,Arabic,33,0.1561
+by language group,2008-2019,English,590,0.0379
+by language group,2008-2019,Mixed/Arabizi,52,0.0077
+by language group,2020-2021,Arabic,90,0.0896
+by language group,2020-2021,English,523,0.0360
+by language group,2020-2021,Mixed/Arabizi,101,0.0433
+by language group,2022-2023,Arabic,1203,0.2358
+by language group,2022-2023,English,702,0.1061
+by language group,2022-2023,Mixed/Arabizi,321,0.1004

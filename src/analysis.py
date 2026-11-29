@@ -78,6 +78,17 @@ def corpus_level():
         yr.append(dict(year=int(y), group="mixed_any (all posts)", k=k, n=n, share=k / n, ci_low=lo, ci_high=hi))
     _save(pd.DataFrame(yr), "A_yearly_shares.csv")
 
+    # Yearly language profile of the whole corpus (deterministic tagger output, no labels).
+    yl = []
+    for y, d in c.groupby("year"):
+        row = dict(year=int(y), n=len(d))
+        for m in ["has_ar", "mixed_any", "has_az"]:
+            k = int(d[m].sum())
+            lo, hi = wilson(k, len(d))
+            row.update({m: k / len(d), f"{m}_ci_low": lo, f"{m}_ci_high": hi})
+        yl.append(row)
+    _save(pd.DataFrame(yl), "A_yearly_language.csv")
+
     # Comments (descriptive robustness check, lexicon-defined; lexicon precision NOT validated on comments).
     ct = pd.read_parquet(PROCESSED / "comments_tagged.parquet")
     ct = ct[ct["in_corpus"]].copy()
@@ -156,6 +167,29 @@ def sample_level():
             prev.append(dict(lang_group=g, label=lab, n=len(d), share=r["mean"].iloc[0],
                              ci_low=r["ci_low"].iloc[0], ci_high=r["ci_high"].iloc[0]))
     _save(pd.DataFrame(prev), "B_label_prevalence_by_language.csv")
+
+    # Prevalence by period (domain estimation with the sampling weights): did the share change around 2020?
+    per = s.assign(period=pd.cut(s["year"], [0, 2019, 2021, 2100], labels=["2008-2019", "2020-2021", "2022-2023"]).astype(str))
+    pr = []
+    for lab in ["loneliness", "other_distress"]:
+        r = group_means((per["llm_label"] == lab).astype(float), per["period"], weights=per["weight"],
+                        strata=per["stratum"], ref="2008-2019", B=1000)
+        r.insert(0, "label", lab)
+        pr.append(r)
+    _save(pd.concat(pr), "B_prevalence_by_period.csv")
+    # Two checks on the period differences: (a) posts captured before moderators removed them (only possible in
+    # later years) vs kept posts; (b) the same split within language groups.
+    sub_rm = pd.read_parquet(PROCESSED / "submissions_tagged.parquet", columns=["removed_by_category"])
+    per["removed"] = sub_rm.loc[per["doc"], "removed_by_category"].notna().to_numpy()
+    per["distress"] = (per["label2"] == "distress").astype(float)
+    chk = []
+    for (p, rm), d in per.groupby(["period", "removed"]):
+        chk.append(dict(check="removed vs kept", period=p, group="removed (text captured)" if rm else "kept", n=len(d),
+                        distress_share=float((d["weight"] * d["distress"]).sum() / d["weight"].sum())))
+    for (p, g), d in per.groupby(["period", "lang_group"]):
+        chk.append(dict(check="by language group", period=p, group=g, n=len(d),
+                        distress_share=float((d["weight"] * d["distress"]).sum() / d["weight"].sum())))
+    _save(pd.DataFrame(chk), "B_period_checks.csv")
 
     # Code-switching by label: 3-way and binary (distress = loneliness or other distress), for both
     # labellers, in (i) all text posts and (ii) posts containing loneliness/distress vocabulary
