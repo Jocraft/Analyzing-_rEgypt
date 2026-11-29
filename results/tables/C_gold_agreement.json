@@ -1,0 +1,88 @@
+{
+  "n_gold": 102,
+  "n_gold_planned": 200,
+  "n_unsure": 4,
+  "gold_label_counts": {
+    "neither": 51,
+    "other_distress": 37,
+    "loneliness": 14
+  },
+  "strata_without_labels": [],
+  "llm_model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "kappa_3class": {
+    "kappa": 0.6350626118067978,
+    "ci_low": 0.48719957605749226,
+    "ci_high": 0.7610917465074799,
+    "n": 102,
+    "raw_agreement": 0.7843137254901961
+  },
+  "kappa_binary_distress": {
+    "kappa": 0.6470588235294117,
+    "ci_low": 0.49639194834789213,
+    "ci_high": 0.783989822344032,
+    "n": 102,
+    "raw_agreement": 0.8235294117647058
+  },
+  "kappa_by_language_group": {
+    "Arabic": {
+      "kappa": 0.6947674418604651,
+      "ci_low": 0.45538753094059414,
+      "ci_high": 0.8920000849473324,
+      "n": 35,
+      "raw_agreement": 0.8285714285714286
+    },
+    "English": {
+      "kappa": 0.7086614173228346,
+      "ci_low": 0.5245741521033362,
+      "ci_high": 0.8764460775952392,
+      "n": 37,
+      "raw_agreement": 0.8108108108108109
+    },
+    "Mixed/Arabizi": {
+      "kappa": 0.38215102974828374,
+      "ci_low": 0.028766055981125863,
+      "ci_high": 0.6767241379310346,
+      "n": 30,
+      "raw_agreement": 0.7
+    }
+  },
+  "confusion_gold_rows_llm_cols": {
+    "loneliness": {
+      "loneliness": 12,
+      "neither": 1,
+      "other_distress": 1
+    },
+    "neither": {
+      "loneliness": 0,
+      "neither": 46,
+      "other_distress": 5
+    },
+    "other_distress": {
+      "loneliness": 3,
+      "neither": 12,
+      "other_distress": 22
+    }
+  },
+  "gold_label_share_by_lexicon_stratum": {
+    "L_core": {
+      "n": 35,
+      "share_loneliness": 0.34285714285714286,
+      "share_any_distress": 0.6
+    },
+    "D_core": {
+      "n": 22,
+      "share_loneliness": 0.045454545454545456,
+      "share_any_distress": 0.6818181818181818
+    },
+    "broad_only": {
+      "n": 21,
+      "share_loneliness": 0.047619047619047616,
+      "share_any_distress": 0.42857142857142855
+    },
+    "no_hit": {
+      "n": 24,
+      "share_loneliness": 0.0,
+      "share_any_distress": 0.25
+    }
+  }
+}

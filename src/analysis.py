@@ -288,6 +288,58 @@ def sample_level():
     print("B done")
 
 
+def _llm_error_analysis(j: pd.DataFrame, s: pd.DataFrame, B: int = 1000, seed: int = 0):
+    """How the LLM errs against the manual labels, by language, and what that does to the Arabic-script result.
+
+    1. Miss rate (LLM 'neither' when the author labelled distress) and false-alarm rate (LLM distress when the
+       author labelled 'neither'), by language group and by whether the post contains Arabic script.
+    2. Misclassification-corrected distress prevalence among posts with / without Arabic script
+       (true = (observed - FPR) / (1 - FNR - FPR), rates estimated on the manual labels with +0.5 smoothing),
+       and the implied odds ratio, with a bootstrap over both the manual labels and the LLM-labelled sample.
+    """
+    j = j.merge(s[["sample_id", "has_ar"]], on="sample_id", how="left") if "has_ar" not in j.columns else j
+    j = j.assign(gd=j["gold_label"] != "neither", ld=j["llm_label"] != "neither")
+    rows = []
+    for col, groups in [("lang_group", ["English", "Arabic", "Mixed/Arabizi"]), ("has_ar", [False, True])]:
+        for gv in groups:
+            d = j[j[col] == gv]
+            gd, gn = d[d["gd"]], d[~d["gd"]]
+            rows.append(dict(by=col, group=str(gv), n=len(d), n_gold_distress=len(gd), n_gold_neither=len(gn),
+                             missed=int((~gd["ld"]).sum()), false_alarms=int(gn["ld"].sum()),
+                             miss_rate=float((~gd["ld"]).mean()) if len(gd) else np.nan,
+                             false_alarm_rate=float(gn["ld"].mean()) if len(gn) else np.nan))
+    _save(pd.DataFrame(rows), "C_llm_error_rates.csv")
+
+    s = s.assign(ld=s["llm_label"] != "neither")
+    rng = np.random.default_rng(seed)
+
+    def rates(d):
+        gd, gn = d[d["gd"]], d[~d["gd"]]
+        return ((~gd["ld"]).sum() + 0.5) / (len(gd) + 1), (gn["ld"].sum() + 0.5) / (len(gn) + 1)
+
+    def corrected(sil, gold):
+        res = {}
+        for has in (True, False):
+            x = sil[sil["has_ar"] == has]
+            p = float((x["weight"] * x["ld"]).sum() / x["weight"].sum())
+            fnr, fpr = rates(gold[gold["has_ar"] == has])
+            res[has] = (float(np.clip((p - fpr) / (1 - fnr - fpr), 1e-4, 0.9999)), p)
+        ta, tn = res[True][0], res[False][0]
+        return dict(observed_with_ar=res[True][1], observed_without_ar=res[False][1],
+                    corrected_with_ar=ta, corrected_without_ar=tn, odds_ratio=(ta / (1 - ta)) / (tn / (1 - tn)))
+
+    def rs(df, by):
+        return pd.concat([d.sample(len(d), replace=True, random_state=int(rng.integers(1 << 31))) for _, d in df.groupby(by)])
+
+    point = corrected(s, j)
+    boot = pd.DataFrame([corrected(rs(s, "stratum"), rs(j, "has_ar")) for _ in range(B)])
+    out = {k: dict(estimate=v, ci95=[float(boot[k].quantile(.025)), float(boot[k].quantile(.975))]) for k, v in point.items()}
+    out["share_bootstrap_odds_ratio_above_1"] = float((boot["odds_ratio"] > 1).mean())
+    out["note"] = ("distress = loneliness or other distress; LLM error rates estimated on the manual labels "
+                   "(unweighted, +0.5 smoothing); prevalence weighted to the corpus")
+    (TABLES / "C_corrected_arabic.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+
+
 def gold_level():
     sheet = LABELING / "manual_labels_200_filled.csv"
     if not sheet.exists():
@@ -327,6 +379,7 @@ def gold_level():
         out["kappa_by_language_group"] = {grp: kappa_ci(d["gold_label"], d["llm_label"], LABEL_ORDER)
                                           for grp, d in j.groupby("lang_group")}
         out["confusion_gold_rows_llm_cols"] = pd.crosstab(j["gold_label"], j["llm_label"]).to_dict(orient="index")
+        _llm_error_analysis(j, s)
 
     # Lexicon precision on gold (unweighted, within the sampled strata)
     lp = {}

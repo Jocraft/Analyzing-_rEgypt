@@ -98,9 +98,12 @@ def fig_cs_two_panel(out: str = "fig1_codeswitching_distress_vs_other.png"):
                  fontsize=11.5, color=TEXT, fontweight="bold")
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.01, 0.93), ncol=2, frameon=False,
                fontsize=8, labelcolor=TEXT)
-    fig.text(0.01, 0.005, "LLM-assisted labels (not yet validated against manual labels); estimates weighted to the "
-             "corpus; 95% stratified-bootstrap CIs. Grey text: difference vs 'Neither' in percentage points.",
-             fontsize=7.2, color=TEXT2)
+    validated = (TABLES / "C_corrected_arabic.json").exists()
+    fig.text(0.01, 0.005, ("LLM-assisted labels; the manual labels do NOT confirm the Arabic-script gap with confidence "
+                           "(README, validation). " if validated else
+                           "LLM-assisted labels (not yet validated against manual labels); ")
+             + "Weighted to the corpus; 95% stratified-bootstrap CIs. Grey text: difference vs 'Neither' (points).",
+             fontsize=7.0, color=TEXT2)
     fig.tight_layout(rect=(0, 0.03, 1, 0.9))
     fig.subplots_adjust(wspace=0.32, right=0.92)
     fig.savefig(FIGURES / out, facecolor="white")
@@ -138,7 +141,7 @@ def fig_model_gap():
         ax.grid(axis="y", color=GRID, lw=0.8)
         ax.set_axisbelow(True)
         ax.set_title(lab, loc="left", fontsize=9.5, color=TEXT)
-    axes[0].legend(frameon=False, fontsize=8, loc="lower left", labelcolor=TEXT)
+    axes[1].legend(frameon=False, fontsize=8, loc="lower right", labelcolor=TEXT)
     fig.suptitle("Off-the-shelf classifiers by language of the post", x=0.01, ha="left", fontsize=11.5,
                  color=TEXT, fontweight="bold")
     fig.text(0.01, 0.005, f"Reference labels: {ref}. Bars: 95% stratified-bootstrap CIs.", fontsize=7.5, color=TEXT2)
@@ -283,8 +286,49 @@ def fig_sentences():
     plt.close(fig)
 
 
+def fig_validation():
+    import json
+    pg, pe = TABLES / "C_gold_agreement.json", TABLES / "C_llm_error_rates.csv"
+    if not (pg.exists() and pe.exists()):
+        return
+    g = json.loads(pg.read_text(encoding="utf-8"))
+    er = pd.read_csv(pe)
+    groups = ["English", "Arabic", "Mixed/Arabizi"]
+    kl = g["kappa_by_language_group"]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(10, 3.6), dpi=200)
+    k = [kl[x]["kappa"] for x in groups]
+    a1.errorbar(range(3), k, yerr=[[kl[x]["kappa"] - kl[x]["ci_low"] for x in groups], [kl[x]["ci_high"] - kl[x]["kappa"] for x in groups]],
+                fmt="o", ms=7, color=C1, elinewidth=1.8, capsize=0, mec="white", mew=1.2)
+    a1.set_xticks(range(3), [f"{x}\n(n={kl[x]['n']})" for x in groups], fontsize=8, color=TEXT)
+    a1.set_ylim(0, 1)
+    a1.set_title("A. LLM vs your labels: Cohen's kappa (95% CI)", loc="left", fontsize=9, color=TEXT)
+    e = er[er["by"] == "lang_group"].set_index("group").reindex(groups)
+    for i, (col, name, c) in enumerate([("miss_rate", "Missed distress", C2), ("false_alarm_rate", "False alarm", NEUTRAL)]):
+        a2.plot(np.arange(3) + (i - 0.5) * 0.18, e[col] * 100, "o", ms=7, color=c, mec="white", mew=1.2, label=name)
+    a2.set_xticks(range(3), groups, fontsize=8, color=TEXT)
+    a2.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    a2.set_ylim(0, 50)
+    a2.legend(frameon=False, fontsize=7.5, loc="upper left", labelcolor=TEXT)
+    a2.set_title("B. LLM errors against your labels", loc="left", fontsize=9, color=TEXT)
+    for ax in (a1, a2):
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.spines[["left", "bottom"]].set_color(GRID)
+        ax.tick_params(colors=TEXT2, labelsize=8, length=0)
+        ax.grid(axis="y", color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
+    worst = min(groups, key=lambda x: kl[x]["kappa"])
+    fig.suptitle(f"Validation: the LLM labeller is least reliable on {worst.replace('Mixed/Arabizi', 'mixed-language')} posts",
+                 x=0.01, ha="left", fontsize=11.5, color=TEXT, fontweight="bold")
+    fig.text(0.01, 0.005, f"{g['n_gold']} posts labelled by the author; distress = loneliness or other distress. Small groups: "
+             "read intervals, not points.", fontsize=7.2, color=TEXT2)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    fig.savefig(FIGURES / "fig6_validation.png", facecolor="white")
+    plt.close(fig)
+
+
 def main():
     fig_cs_two_panel()
+    fig_validation()
     fig_sentences()
     fig_cs("A_cs_by_lexicon_group.csv", ["loneliness_lexicon", "distress_lexicon", "other"],
            "Code-switching by lexicon group (all text posts)",

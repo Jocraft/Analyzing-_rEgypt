@@ -1,0 +1,16 @@
+metric,group,n,mean,ci_low,ci_high,diff_vs_ref,diff_ci_low,diff_ci_high,p_boot_two_sided,ref
+mixed_any,neither,51,0.1725,0.0915,0.2955,,,,,neither
+mixed_any,other_distress,37,0.1021,0.0206,0.3680,-0.0704,-0.2456,0.2337,0.5380,neither
+mixed_any,loneliness,14,0.1870,0.0230,0.4965,0.0145,-0.1920,0.3118,0.9200,neither
+mixed_2tok,neither,51,0.1373,0.0740,0.2362,,,,,neither
+mixed_2tok,other_distress,37,0.0953,0.0159,0.3382,-0.0420,-0.1911,0.2264,0.7100,neither
+mixed_2tok,loneliness,14,0.0547,0.0000,0.1751,-0.0827,-0.1997,0.0595,0.1860,neither
+has_ar,neither,51,0.3339,0.2376,0.4855,,,,,neither
+has_ar,other_distress,37,0.3182,0.1226,0.9075,-0.0158,-0.3434,0.6493,0.9320,neither
+has_ar,loneliness,14,0.3124,0.0518,0.6541,-0.0215,-0.3321,0.3394,0.9380,neither
+has_az,neither,51,0.0160,0.0000,0.0475,,,,,neither
+has_az,other_distress,37,0.0797,0.0021,0.2925,0.0637,-0.0256,0.2917,0.2360,neither
+has_az,loneliness,14,0.0752,0.0000,0.2341,0.0592,-0.0237,0.2152,0.3380,neither
+switch_per100,neither,51,0.8524,0.4070,1.5318,,,,,neither
+switch_per100,other_distress,37,1.2798,0.0450,5.2818,0.4274,-1.1913,4.6416,0.7900,neither
+switch_per100,loneliness,14,0.7038,0.0242,1.8977,-0.1486,-1.1538,1.1578,0.7740,neither

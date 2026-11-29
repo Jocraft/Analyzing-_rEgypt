@@ -71,7 +71,7 @@ def _loneliness_txt(cs) -> str:
 
 
 def _robustness_block() -> str:
-    out = ["\n**Robustness checks** (none uses the manual labels yet):\n"]
+    out = ["\n**Robustness checks** (the last one uses the manual labels):\n"]
     adj = _read("B_cs_adjusted_odds_ratios.csv")
     if adj is not None and "covariates" in adj.columns:
         a = adj.set_index(["group", "metric"])
@@ -113,6 +113,19 @@ def _robustness_block() -> str:
                f"so it gives no sign that the first prompt was especially liberal with Arabic-script posts. ")
             + ("The Arabic-script gap does not survive this control. "
                if not excl0(p.loc['has_ar', 'diff_ci_low'], p.loc['has_ar', 'diff_ci_high']) else "") + "\n")
+    cor = _read("C_corrected_arabic.json")
+    if cor is not None:
+        o = cor["odds_ratio"]
+        out.append(
+            f"- *Correcting for the LLM's errors measured against the manual labels* (`C_corrected_arabic.json`): the LLM "
+            f"labels distress in {pct(cor['observed_with_ar']['estimate'], 1)} of posts that contain Arabic script and "
+            f"{pct(cor['observed_without_ar']['estimate'], 1)} of posts that do not; with its miss and false-alarm rates for "
+            f"each group taken from the manual labels, the corrected shares are {pct(cor['corrected_with_ar']['estimate'], 1)} "
+            f"{ci_pct(*cor['corrected_with_ar']['ci95'])} and {pct(cor['corrected_without_ar']['estimate'], 1)} "
+            f"{ci_pct(*cor['corrected_without_ar']['ci95'])}, an odds ratio of {o['estimate']:.1f} (95% CI {o['ci95'][0]:.2f} "
+            f"to {o['ci95'][1]:.1f}; above 1 in {pct(cor['share_bootstrap_odds_ratio_above_1'])} of bootstrap draws). "
+            + ("The direction holds but the evidence is weak: the error rates rest on few manual labels per group. "
+               if o["ci95"][0] <= 1 <= o["ci95"][1] else "The association survives the correction. ") + "\n")
     return "".join(out) if len(out) > 1 else ""
 
 
@@ -192,11 +205,60 @@ def _mg_summary(mg: pd.DataFrame) -> str:
     rec = {g: m[(g, "ROUTED_recall")] for g in ["English", "Arabic", "Mixed/Arabizi"]}
     worst = min(auc, key=auc.get)
     lab = "manual" if ref.startswith("gold") else "LLM-assisted"
-    return (f"Off-the-shelf English and Arabic classifiers, routed by script ({lab} labels), recalled distress in mixed "
-            f"posts at {rec['Mixed/Arabizi']:.2f}, between English ({rec['English']:.2f}) and Arabic ({rec['Arabic']:.2f}, "
-            f"inflated by an Arabic model that flags most posts); by threshold-free AUC, mixed posts "
-            f"({auc['Mixed/Arabizi']:.2f}) were not harder than English ones ({auc['English']:.2f}) and the weakest group was "
-            f"{worst} ({auc[worst]:.2f}). ")
+    mixed_harder = auc["Mixed/Arabizi"] < min(auc["English"], auc["Arabic"])
+    return (f"Off-the-shelf English and Arabic classifiers, routed by script and scored against {lab} labels, had "
+            f"threshold-free AUC {auc['English']:.2f} on English, {auc['Arabic']:.2f} on Arabic-script and "
+            f"{auc['Mixed/Arabizi']:.2f} on mixed posts"
+            + (": mixed posts were the hardest (the intervals overlap). " if mixed_harder else
+               f": the weakest group was {worst}, not mixed posts. "))
+
+
+def _strip_lead(s: str) -> str:
+    """'In 30,663 r/Egypt text posts (2008-2023), posts that ...' -> 'Posts that ...'"""
+    i = s.find("posts that an LLM")
+    return ("P" + s[i + 1:]) if i >= 0 else s
+
+
+def _gold_sentences(gold: dict, mg) -> tuple[str, str]:
+    """Headline sentences 2 and 3 once manual labels exist (validation of the LLM labels; models vs the hand labels)."""
+    kg = gold["kappa_3class"]
+    kl = gold.get("kappa_by_language_group", {})
+    low_g = min(kl, key=lambda g: kl[g]["kappa"]) if kl else None
+    er = _read("C_llm_error_rates.csv")
+    cor = _read("C_corrected_arabic.json")
+    s2 = (f"Against {gold['n_gold']} posts I labelled by hand, the LLM agreed at Cohen's kappa = {kg['kappa']:.2f} "
+          f"{ci(kg['ci_low'], kg['ci_high'], scale=1)} overall"
+          + (f" but only {kl[low_g]['kappa']:.2f} {ci(kl[low_g]['ci_low'], kl[low_g]['ci_high'], scale=1)} on "
+             f"{low_g.replace('Mixed/Arabizi', 'mixed-language')} posts" if low_g else ""))
+    if er is not None and cor is not None:
+        e = er[er["by"] == "has_ar"].set_index("group")
+        fa_t, fa_f = e.loc["True", "false_alarm_rate"], e.loc["False", "false_alarm_rate"]
+        o = cor["odds_ratio"]
+        lo, hi = o["ci95"]
+        s2 += (f", and its false alarms fell on posts containing Arabic script ({pct(fa_t)} vs {pct(fa_f)}); correcting for "
+               f"these error rates "
+               + (f"keeps the direction of the Arabic-script result (odds ratio {o['estimate']:.1f}) but leaves it uncertain "
+                  f"(95% CI {lo:.2f} to {hi:.1f})." if lo <= 1 <= hi and o["estimate"] > 1 else
+                  f"leaves an odds ratio of {o['estimate']:.1f} (95% CI {lo:.2f} to {hi:.1f})."))
+    else:
+        s2 += "."
+    s3 = ""
+    if mg is not None and (mg["reference"] == "gold (manual), unweighted").any():
+        m = mg[mg["reference"] == "gold (manual), unweighted"].set_index(["lang_group", "metric"])
+        a = {g: m.loc[(g, "ROUTED_auc")] for g in ["English", "Arabic", "Mixed/Arabizi"]}
+        worst = min(a, key=lambda g: a[g]["estimate"])
+        overlap = any(a[worst]["ci_high"] >= a[g]["ci_low"] for g in a if g != worst)
+        if worst == "Mixed/Arabizi" and low_g == "Mixed/Arabizi":
+            s3 = (f"Two small off-the-shelf classifiers, routed by script, were also least accurate on mixed posts against "
+                  f"the hand labels (AUC {a['Mixed/Arabizi']['estimate']:.2f} vs {a['English']['estimate']:.2f} English and "
+                  f"{a['Arabic']['estimate']:.2f} Arabic{'; intervals overlap' if overlap else ''}), so the most consistent "
+                  f"pattern in this pilot, though based on small numbers, is that both an LLM labeller and monolingual "
+                  f"classifiers become less reliable where Egyptians mix languages.")
+        else:
+            s3 = (f"Against the hand labels, two small off-the-shelf classifiers routed by script had AUC "
+                  f"{a['English']['estimate']:.2f} on English, {a['Arabic']['estimate']:.2f} on Arabic-script and "
+                  f"{a['Mixed/Arabizi']['estimate']:.2f} on mixed posts.")
+    return s2, s3
 
 
 def build():
@@ -278,10 +340,17 @@ def build():
     else:
         s2 += "."
     if gold_ok:
-        kg = gold["kappa_3class"]
-        s3 = (f"Labels came from an LLM and were checked against {gold['n_gold']} manual labels "
-              f"(Cohen's kappa = {kg['kappa']:.2f}, 95% CI {ci(kg['ci_low'], kg['ci_high'], scale=1)}); "
-              f"see the README for the gold-label estimates and limitations.")
+        # Sentence 1 merges the LLM-label finding; sentences 2-3 report what the manual labels say about it.
+        s1_gold = (f"In {v['n_corpus']:,} r/Egypt text posts ({v['years']}), posts that an LLM labelled as expressing the "
+                   f"author's own distress contained Arabic script {ar_word} than other posts ({pct(ar['mean'])} vs "
+                   f"{pct(arN['mean'])}; adjusted odds ratio {orx(or_ar)})"
+                   + (", a gap that came from depression-, anxiety- and hopelessness-type distress rather than loneliness"
+                      if or_sig(or_ar_o) and or_ar_o["odds_ratio"] > 1 and not or_sig(or_ar_l) else "")
+                   + ", while mixing languages as such"
+                   + (" and Franco-Arabic (Arabizi)" if not excl0(az["diff_ci_low"], az["diff_ci_high"]) else "")
+                   + (" made no clear difference." if not (or_sig(or_mix) and or_mix["odds_ratio"] > 1) else " also differed."))
+        g2, g3 = _gold_sentences(gold, mg)
+        s1, s2, s3 = s1_gold, g2, g3
     else:
         rv2 = _read("B_robust_v2.csv")
         held = False
@@ -293,10 +362,18 @@ def build():
               + ("; the Arabic-script result holds with the second LLM, with a stricter labelling prompt and among "
                  "personal posts only, but it remains preliminary until checked against 200 manual labels."
                  if held else ", so the finding is preliminary until it is checked against 200 manual labels."))
-    headline = ("# Headline\n\n" + " ".join([s1, s2, s3]) + "\n\n"
-                f"<sub>Generated by `src/report.py` from `results/tables/B_cs_by_llm_label.csv`"
-                f"{', `C_gold_agreement.json`' if gold_ok else ', `B_meta.json`'}. "
-                f"Status: {'validated against manual labels' if gold_ok else 'PRELIMINARY (manual labels pending)'}.</sub>\n")
+    status = "PRELIMINARY (manual labels pending)"
+    if gold_ok:
+        status = (f"checked against {gold['n_gold']} of {gold.get('n_gold_planned', 200)} planned manual labels; "
+                  f"the Arabic-script result is not confirmed by them")
+        cor = _read("C_corrected_arabic.json")
+        if cor is not None and cor["odds_ratio"]["ci95"][0] > 1:
+            status = f"checked against {gold['n_gold']} manual labels; the Arabic-script result survives error correction"
+    headline = ("# Headline\n\n" + " ".join(x for x in [s1, s2, s3] if x) + "\n\n"
+                f"<sub>Generated by `src/report.py` from `results/tables/B_cs_by_llm_label.csv`, "
+                f"`B_cs_adjusted_odds_ratios.csv`"
+                f"{', `C_gold_agreement.json`, `C_llm_error_rates.csv`, `C_corrected_arabic.json`, `model_gap_metrics.csv`' if gold_ok else ', `B_meta.json`'}. "
+                f"Status: {status}.</sub>\n")
 
     # ---------------- SUMMARY ----------------
     summary = (
@@ -305,13 +382,11 @@ def build():
         f"trilingual loneliness/distress lexicon, and LLM-assisted labels for a stratified sample of "
         f"{int(design['n_total'].sum()) if design is not None and 'n_total' in design.columns else 1500:,} posts. "
         f"Weighted to the corpus, about {pct(pv.loc[('All', 'loneliness'), 'share'], 1)} of text posts express loneliness and "
-        f"{pct(pv.loc[('All', 'other_distress'), 'share'], 1)} other emotional distress (LLM-assisted). " + s1[s1.find("posts that an LLM"):].replace(
-            "posts that an LLM labelled as expressing the author's own loneliness or emotional distress", "These posts", 1)
-        + " " + s2 + " Arabizi is rare everywhere "
-        f"(~{pct(lc['token_share_az'], 2)} of tokens). "
-        + (_mg_summary(mg) if mg_ok else "")
-        + ("The manual-label check is reported below."
-           if gold_ok else
+        f"{pct(pv.loc[('All', 'other_distress'), 'share'], 1)} other emotional distress (LLM-assisted). "
+        + _strip_lead(s1) + " " + s2 + " "
+        + (s3 + " " if gold_ok and s3 else (_mg_summary(mg) if mg_ok else ""))
+        + f"Arabizi is rare everywhere (~{pct(lc['token_share_az'], 2)} of tokens). "
+        + ("" if gold_ok else
            "Still pending, and marked as such: agreement with 200 manual labels (everything that depends on them is "
            "recomputed automatically once they exist).")
     )
@@ -391,7 +466,19 @@ def build():
             f"({gold['n_unsure']} marked unsure). LLM vs author: Cohen's kappa = {kg['kappa']:.2f} {ci(kg['ci_low'], kg['ci_high'], scale=1)} "
             f"(3 classes), {kb['kappa']:.2f} {ci(kb['ci_low'], kb['ci_high'], scale=1)} (distress vs neither); raw agreement "
             f"{pct(kg['raw_agreement'])}. By language group: "
-            + "; ".join(f"{g} {d['kappa']:.2f} (n={d['n']})" for g, d in gold["kappa_by_language_group"].items()) + ".\n")
+            + "; ".join(f"{g} {d['kappa']:.2f} {ci(d['ci_low'], d['ci_high'], scale=1)} (n={d['n']})"
+                        for g, d in gold["kappa_by_language_group"].items()) + ".\n")
+        er = _read("C_llm_error_rates.csv")
+        if er is not None:
+            R.append("\n  ![Validation](results/figures/fig6_validation.png)\n")
+            R.append("\n  How the LLM errs against the manual labels (`C_llm_error_rates.csv`): it **misses** distress the author "
+                     "saw more often than it **invents** it, and both errors are most common on mixed posts.\n\n"
+                     "  | Posts | LLM missed distress | LLM false alarm |\n  |---|---|---|\n")
+            for r in er.itertuples():
+                nm = {"English": "English", "Arabic": "Arabic script", "Mixed/Arabizi": "Mixed / Arabizi",
+                      "False": "No Arabic script", "True": "Contains Arabic script"}[str(r.group)]
+                R.append(f"  | {nm} | {r.missed}/{r.n_gold_distress} ({pct(r.miss_rate)}) | "
+                         f"{r.false_alarms}/{r.n_gold_neither} ({pct(r.false_alarm_rate)}) |\n")
     else:
         R.append("- **Manual (gold) labels: pending.** 200 posts (nested in the LLM sample) are ready to label; "
                  "see *Reproduce*. Agreement with the LLM (Cohen's kappa, overall and per language group) is computed "
@@ -445,7 +532,11 @@ def build():
                     "written about in the forum's default language rather than \"switched into\". "
                     if or_sig(or_ar_o) and not or_sig(or_ar_l) else "")
                  + ("Because the labels are LLM-assisted and the LLMs may treat Arabic-script posts differently, this is "
-                    "the result the manual labels need to confirm.\n" if not gold_ok else "\n"))
+                    "the result the manual labels need to confirm.\n" if not gold_ok else
+                    "**The manual labels do not confirm it with confidence:** the LLM's false alarms are concentrated in "
+                    "posts that contain Arabic script, and after correcting for the error rates measured against the manual "
+                    "labels the association keeps its direction but its interval includes no effect (see the last robustness "
+                    "check below). More manual labels, especially Arabic-script and mixed posts, would settle it.\n"))
     else:
         R.append("**Reading:** the Arabic-script difference is not consistent across labellers or populations, so no "
                  "script-choice conclusion is drawn.\n")
@@ -542,6 +633,10 @@ def build():
                        + " and ".join(r.comparison.replace("Mixed/Arabizi minus ", "") for r in lower)
                        + " posts but higher than on "
                        + " and ".join(r.comparison.replace("Mixed/Arabizi minus ", "") for r in higher) + " posts.")
+        elif lower:
+            verdict = ("only partly supported: recall on mixed posts is lower than on "
+                       + " and ".join(r.comparison.replace("Mixed/Arabizi minus ", "") for r in lower)
+                       + " posts and not clearly different from the others.")
         else:
             verdict = "not supported."
         R.append("Routed system, recall on Mixed/Arabizi minus monolingual: " + "; ".join(
@@ -555,7 +650,12 @@ def build():
             f"Arabic-script posts as negative), so the fairer comparison is the threshold-free AUC of the routed system: "
             f"English {auc['English']:.2f}, Arabic {auc['Arabic']:.2f}, Mixed/Arabizi {auc['Mixed/Arabizi']:.2f}. "
             f"The weakest group is **{worst}**"
-            + (", where off-the-shelf models are close to chance" if auc[worst] < 0.65 else "") + ". "
+            + (", where off-the-shelf models are close to chance" if auc[worst] < 0.6 else "")
+            + (" (its interval overlaps the others: "
+               + ", ".join(f"{g} [{m.loc[(g, 'ROUTED_auc'), 'ci_low']:.2f}, {m.loc[(g, 'ROUTED_auc'), 'ci_high']:.2f}]"
+                           for g in auc) + ")"
+               if any(m.loc[(worst, 'ROUTED_auc'), 'ci_high'] >= m.loc[(g, 'ROUTED_auc'), 'ci_low'] for g in auc if g != worst)
+               else "") + ". "
             + ("Mixed posts here are mostly English with some Arabic script, which the English model can still read; "
                "genuinely Arabizi-heavy posts are too rare in this corpus to test separately. "
                if worst != "Mixed/Arabizi" else "")

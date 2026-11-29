@@ -1,0 +1,39 @@
+{
+  "observed_with_ar": {
+    "estimate": 0.1885943489772863,
+    "ci95": [
+      0.16483056078384598,
+      0.21307594080133455
+    ]
+  },
+  "observed_without_ar": {
+    "estimate": 0.05577988284540081,
+    "ci95": [
+      0.04417879620879157,
+      0.06725048616161881
+    ]
+  },
+  "corrected_with_ar": {
+    "estimate": 0.0733083492431158,
+    "ci95": [
+      0.0001,
+      0.24082622429121645
+    ]
+  },
+  "corrected_without_ar": {
+    "estimate": 0.032098582756807006,
+    "ci95": [
+      0.004504285382673995,
+      0.054903803323596116
+    ]
+  },
+  "odds_ratio": {
+    "estimate": 2.3854123219314927,
+    "ci95": [
+      0.002013556330312737,
+      22.70294567085696
+    ]
+  },
+  "share_bootstrap_odds_ratio_above_1": 0.655,
+  "note": "distress = loneliness or other distress; LLM error rates estimated on the manual labels (unweighted, +0.5 smoothing); prevalence weighted to the corpus"
+}
