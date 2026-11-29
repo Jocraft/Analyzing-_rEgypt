@@ -1,0 +1,13 @@
+group,metric,covariates,odds_ratio,ci_low,ci_high,n,B
+loneliness,mixed_any,"log length, post-2020",3.1425,0.9752,7.9002,1093,300
+loneliness,mixed_2tok,"log length, post-2020",4.4693,1.1811,10.5876,1093,300
+loneliness,has_ar,"log length, post-2020",3.2223,0.7435,12.1183,1093,300
+loneliness,has_az,"log length, post-2020",4.8202,0.5540,14.0905,1093,300
+other_distress,mixed_any,"log length, post-2020",1.6936,0.8099,3.5517,1274,300
+other_distress,mixed_2tok,"log length, post-2020",1.8606,0.7079,4.2819,1274,300
+other_distress,has_ar,"log length, post-2020",4.5129,1.6848,14.0225,1274,300
+other_distress,has_az,"log length, post-2020",0.7295,0.2568,3.3144,1274,300
+distress,mixed_any,"log length, post-2020",2.0066,1.0327,3.8854,1500,300
+distress,mixed_2tok,"log length, post-2020",2.3778,1.0710,4.7754,1500,300
+distress,has_ar,"log length, post-2020",3.9940,1.7553,8.9791,1500,300
+distress,has_az,"log length, post-2020",1.8207,0.4407,6.8477,1500,300

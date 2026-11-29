@@ -9,7 +9,7 @@ L07,loneliness,core,en,seed,feel invisible / left out / isolated,12,44
 L08,loneliness,broad,en,seed,isolation (also political / COVID senses),36,544
 L09,loneliness,broad,en,seed,making friends (friend-seeking),131,712
 L10,loneliness,broad,en,seed,alone (any sense),426,5093
-L11,loneliness,core,ar,seed,وحيد / وحيدة (lonely; also a male name),291,3714
+L11,loneliness,core,ar,seed-v2,"I am / feel (so) lonely (وحيد). v2: the first version also matched الوحيد = ""the only"" and the name Wahid; it was used to draw the sample (strata frozen)",7,26
 L12,loneliness,core,ar,seed,my loneliness / feeling of loneliness,24,93
 L13,loneliness,core,ar,seed,I have no one / no friends,63,54
 L14,loneliness,core,ar,seed,no one talks to / understands / is with me,17,129

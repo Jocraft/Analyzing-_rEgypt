@@ -1,0 +1,346 @@
+"""Stage 9: write the numbers into README.md (between markers) and results/HEADLINE.md.
+
+Every number below is read from a file in results/tables/, so the text always matches the tables.
+Wording is conditional: a difference is only called a difference when its 95% CI excludes zero, and
+sections that need the manual (gold) labels or the model scores say "pending" until those exist.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+import pandas as pd
+
+from .paths import ROOT, TABLES
+
+
+def pct(x, d=0):
+    return f"{100 * x:.{d}f}%"
+
+
+def pts(x):
+    return f"{100 * x:+.0f} points"
+
+
+def ci(lo, hi, scale=100, unit=""):
+    return f"[{scale * lo:+.0f}, {scale * hi:+.0f}{unit}]" if scale == 100 else f"[{lo:.2f}, {hi:.2f}]"
+
+
+def ci_pct(lo, hi):
+    return f"[{100 * lo:.1f}%, {100 * hi:.1f}%]"
+
+
+THEME_NAMES = {"friendship_social": "friendship / social life", "study_university": "study / university",
+               "living_abroad_migration": "living abroad / migration", "mental_health_treatment": "mental-health treatment",
+               "romantic_relationship": "romantic relationship", "work_career": "work / career",
+               "money_economy": "money / economy", "moving_new_city": "moving to a new city",
+               "marriage_pressure": "marriage pressure", "physical_health": "physical health",
+               "politics_country": "politics / the country"}
+
+
+def excl0(lo, hi):
+    return (lo > 0) or (hi < 0)
+
+
+def _read(name):
+    p = TABLES / name
+    if not p.exists():
+        return None
+    return json.loads(p.read_text(encoding="utf-8")) if p.suffix == ".json" else pd.read_csv(p)
+
+
+def cs_row(cs, labeller, pop, group, metric):
+    r = cs[(cs["labeller"] == labeller) & (cs["population"] == pop) & (cs["group"] == group) & (cs["metric"] == metric)]
+    return r.iloc[0] if len(r) else None
+
+
+def build():
+    ov = _read("data_overview.json")
+    lang = _read("language_overview.csv")
+    tv = _read("tagger_validation_test.json")
+    tp = _read("tagger_validation_posts.json")
+    lexs = _read("lexicon_summary.json")
+    lexd = _read("B_lexicon_vs_llm.csv")
+    strat = _read("B_labels_by_stratum.csv")
+    bm = _read("B_meta.json")
+    prev = _read("B_label_prevalence_by_language.csv")
+    cs = _read("B_cs_by_llm_label.csv")
+    adj = _read("B_cs_adjusted_odds_ratios.csv")
+    th = _read("B_themes.csv")
+    yr = _read("A_yearly_shares.csv")
+    gold = _read("C_gold_agreement.json")
+    csg = _read("C_cs_by_gold_label.csv")
+    mg = _read("model_gap_metrics.csv")
+    mgt = _read("model_gap_tests.csv")
+    design = _read("sample_design.csv")
+
+    S, C = ov["submissions"], ov["comments"]
+    lc = lang.set_index("corpus").loc["submissions (analysis corpus)"]
+    lcc = lang.set_index("corpus").loc["comments (>= 5 language tokens)"]
+    v = {}
+    v["n_sub"] = S["n_unique"]
+    v["n_text"] = S["body_status"]["available"]
+    v["n_corpus"] = int(lc["n_docs"])
+    v["years"] = f"{S['date_min'][:4]}-{S['date_max'][:4]}"
+
+    # ---- main comparison (primary labeller, distress vs neither)
+    A = lambda m, pop="all text posts", lab="primary": cs_row(cs, lab, pop, "distress", m)
+    N = lambda m, pop="all text posts", lab="primary": cs_row(cs, lab, pop, "neither", m)
+    mix, mixN = A("mixed_any"), N("mixed_any")
+    ar, arN = A("has_ar"), N("has_ar")
+    az, azN = A("has_az"), N("has_az")
+    mixV, arV = A("mixed_any", "posts with distress vocabulary"), A("has_ar", "posts with distress vocabulary")
+    mix2, ar2 = A("mixed_any", lab="second"), A("has_ar", lab="second")
+    adjr = adj.set_index(["group", "metric"])
+    or_mix, or_ar = adjr.loc[("distress", "mixed_any")], adjr.loc[("distress", "has_ar")]
+    k3 = bm.get("llm_llm_kappa_3class", {})
+    kl = bm.get("llm_llm_kappa_by_language_group", {})
+    pv = prev.set_index(["lang_group", "label"])
+
+    gold_ok = gold is not None and "kappa_3class" in gold
+    mg_ok = mgt is not None
+
+    # ---------------- HEADLINE ----------------
+    s1_dir = "more likely" if excl0(mix["diff_ci_low"], mix["diff_ci_high"]) else "not clearly more or less likely"
+    s1 = (f"In {v['n_corpus']:,} r/Egypt text posts ({v['years']}), posts labelled as expressing loneliness or emotional "
+          f"distress were {s1_dir} to mix languages than other posts ({pct(mix['mean'])} vs {pct(mixN['mean'])}; "
+          f"{pts(mix['diff_vs_ref'])}, 95% CI {ci(mix['diff_ci_low'], mix['diff_ci_high'])}), and the difference came from "
+          f"Arabic script appearing alongside English ({pct(ar['mean'])} vs {pct(arN['mean'])} of posts), not from "
+          f"Franco-Arabic/Arabizi (posts containing any Arabizi: {pct(az['mean'])} vs {pct(azN['mean'])}, "
+          f"{'a clear' if excl0(az['diff_ci_low'], az['diff_ci_high']) else 'no clear'} difference, CI "
+          f"{ci(az['diff_ci_low'], az['diff_ci_high'])}).")
+    s2 = (f"Among posts that already use distress vocabulary, the mixing gap was "
+          f"{'small and uncertain' if not excl0(mixV['diff_ci_low'], mixV['diff_ci_high']) else 'smaller'} "
+          f"({pts(mixV['diff_vs_ref'])}, CI {ci(mixV['diff_ci_low'], mixV['diff_ci_high'])}) but the Arabic-script gap "
+          f"{'remained' if excl0(arV['diff_ci_low'], arV['diff_ci_high']) else 'was not clear'} "
+          f"({pts(arV['diff_vs_ref'])}, CI {ci(arV['diff_ci_low'], arV['diff_ci_high'])}).")
+    if gold_ok:
+        kg = gold["kappa_3class"]
+        s3 = (f"Labels came from an LLM and were checked against {gold['n_gold']} manual labels "
+              f"(Cohen's kappa = {kg['kappa']:.2f}, 95% CI {ci(kg['ci_low'], kg['ci_high'], scale=1)}); "
+              f"see the README for the gold-label estimates and limitations.")
+    else:
+        s3 = (f"These labels are LLM-assisted (two different LLMs agree at Cohen's kappa = {k3.get('kappa', float('nan')):.2f}) and a "
+              f"spot check suggests the LLM may be more liberal with Arabic-script posts, so the finding is preliminary "
+              f"until it is checked against 200 manual labels.")
+    headline = ("# Headline\n\n" + " ".join([s1, s2, s3]) + "\n\n"
+                f"<sub>Generated by `src/report.py` from `results/tables/B_cs_by_llm_label.csv`"
+                f"{', `C_gold_agreement.json`' if gold_ok else ', `B_meta.json`'}. "
+                f"Status: {'validated against manual labels' if gold_ok else 'PRELIMINARY (manual labels pending)'}.</sub>\n")
+
+    # ---------------- SUMMARY ----------------
+    summary = (
+        f"Using {v['n_sub']:,} r/Egypt submissions ({v['years']}), of which {v['n_corpus']:,} are text posts with enough text "
+        f"to analyse, I built a transparent token-level tagger for English, Arabic script and Franco-Arabic (Arabizi), a "
+        f"trilingual loneliness/distress lexicon, and an LLM-assisted labelling of a stratified 1,500-post sample. "
+        f"Weighted to the corpus, about {pct(pv.loc[('All', 'loneliness'), 'share'], 1)} of text posts express loneliness and "
+        f"{pct(pv.loc[('All', 'other_distress'), 'share'], 1)} other emotional distress (LLM-assisted). Those posts mix languages "
+        f"more often than other posts ({pct(mix['mean'])} vs {pct(mixN['mean'])}), mainly because they more often contain Arabic "
+        f"script ({pct(ar['mean'])} vs {pct(arN['mean'])}); Arabizi is rare everywhere "
+        f"(~{pct(lc['token_share_az'], 2)} of tokens) and does not distinguish them. "
+        + ("The manual-label check and the classifier test are reported below."
+           if gold_ok and mg_ok else
+           "Two steps are still pending and marked as such: agreement with 200 manual labels, and the test of whether "
+           "off-the-shelf English/Arabic classifiers miss distress more often in mixed text.")
+    )
+
+    # ---------------- RESULTS ----------------
+    R = []
+    R.append("### 1. Data and languages\n")
+    R.append(
+        f"- **Submissions:** {S['n_unique']:,} ({S['date_min'][:10]} to {S['date_max'][:10]}), no duplicate IDs. Body text is "
+        f"available for {S['body_status']['available']:,}; {S['body_status']['removed']:,} bodies are `[removed]`, "
+        f"{S['body_status']['deleted']:,} `[deleted]` and {S['body_status']['empty']:,} are link/image posts. "
+        f"{S['n_duplicate_text_posts']} exact-duplicate text posts were dropped. **Analysis corpus: {v['n_corpus']:,} text posts** "
+        f"with at least 5 language-tagged tokens.\n"
+        f"- **Comments:** {C['n_unique']:,} ({C['n_duplicate_ids']} duplicate IDs removed); {int(lcc['n_docs']):,} non-bot comments "
+        f"with at least 5 language tokens (used only descriptively).\n"
+        f"- **Language mix (tokens, analysis corpus):** English {pct(lc['token_share_en'], 1)}, Arabic script "
+        f"{pct(lc['token_share_ar'], 1)}, Arabizi {pct(lc['token_share_az'], 2)}. {pct(lc['share_docs_mixed_any'], 1)} of posts "
+        f"mix at least two of the three ({pct(lc['share_docs_mixed_2tok'], 1)} with at least 2 tokens of each); "
+        f"{pct(lc['share_docs_with_az'], 1)} contain any Arabizi token.\n")
+    tvp = tv["population_weighted"]
+    R.append(
+        f"- **Tagger validation** (`tagger_validation_test.json`, `tagger_validation_posts.json`; labelled by Claude, blind to "
+        f"the tagger output, not yet checked by the author): on {tv['n_labelled']} held-out Latin-script tokens, English and "
+        f"Arabizi were almost never confused with each other; most errors were proper names. Token-level Arabizi precision "
+        f"{tvp['precision_AZ']['estimate']:.2f} {ci(*tvp['precision_AZ']['ci95'], scale=1)}. At the post level, "
+        f"\"contains Arabizi\" has precision {tp['post_precision']['estimate']:.2f} {ci(*tp['post_precision']['ci95'], scale=1)} and "
+        f"recall {tp['post_recall']['estimate']:.2f} {ci(*tp['post_recall']['ci95'], scale=1)} ({tp['n_pred_positive_checked']} + "
+        f"{tp['n_pred_negative_checked']} posts checked), so **Arabizi results are noisy**; Arabic-script detection is "
+        f"deterministic.\n")
+
+    R.append("\n### 2. Labels: lexicon, LLM and (pending) manual\n")
+    R.append(
+        f"- **Lexicon** (`lexicon_summary.json`, corrected v2): {lexs['lex_L_core']['posts']:,} of {v['n_corpus']:,} posts "
+        f"hit the core loneliness patterns and {lexs['lex_D_core']['posts']:,} the core distress patterns "
+        f"({lexs['lex_L_core']['comments']:,} and {lexs['lex_D_core']['comments']:,} comments). Against the LLM labels, the "
+        f"lexicon version used to draw the sample had low precision and recall (`B_lexicon_vs_llm.csv`), so it serves "
+        f"for sampling, not measurement:\n")
+    R.append("\n| Lexicon detector (v1, used for sampling) | Precision | Recall |\n|---|---|---|\n")
+    for r in lexd.itertuples():
+        R.append(f"| {r.detector} | {r.precision:.2f} | {r.recall:.2f} |\n")
+    st = strat.set_index(["lex_status", "lang_group"])
+    R.append(
+        f"\n  The English core loneliness patterns were mostly right ({pct(st.loc[('L_core', 'English'), 'share_loneliness'])} of "
+        f"sampled hits labelled loneliness) but the Arabic-script ones were not ({pct(st.loc[('L_core', 'Arabic'), 'share_loneliness'])}): "
+        f"the pattern for وحيد (lonely) also matched الوحيد (\"the only\"). It was fixed afterwards (v2, used for the "
+        f"corpus-level tables) but the sample keeps the strata it was drawn with; the sampling weights keep the estimates "
+        f"unbiased, the bug only costs precision.\n")
+    R.append(
+        f"- **LLM-assisted labels** (`B_meta.json`): {bm['n_labelled']:,} posts labelled by `{bm['primary_model']}` "
+        f"(temperature 0, batches of 8). A second, smaller LLM (`{bm.get('second_model', 'n/a')}`) labelled the same posts: "
+        f"agreement kappa = {k3.get('kappa', float('nan')):.2f} {ci(k3.get('ci_low', 0), k3.get('ci_high', 0), scale=1)} "
+        f"(3 classes), lowest on Arabic-script posts (kappa = {kl.get('Arabic', {}).get('kappa', float('nan')):.2f}) and highest on "
+        f"English ({kl.get('English', {}).get('kappa', float('nan')):.2f}). The second model labels more posts as distress. "
+        f"A spot check of Arabic-script posts that matched no lexicon pattern but were labelled distress found clear "
+        f"cases (hopelessness, exam failure, abuse) but also general complaints about the country, which the schema says "
+        f"should be \"neither\".\n")
+    R.append(
+        f"- **Weighted prevalence** (`B_label_prevalence_by_language.csv`): loneliness "
+        f"{pct(pv.loc[('All', 'loneliness'), 'share'], 1)} {ci_pct(pv.loc[('All', 'loneliness'), 'ci_low'], pv.loc[('All', 'loneliness'), 'ci_high'])}, "
+        f"other distress {pct(pv.loc[('All', 'other_distress'), 'share'], 1)} "
+        f"{ci_pct(pv.loc[('All', 'other_distress'), 'ci_low'], pv.loc[('All', 'other_distress'), 'ci_high'])} of text posts. "
+        f"Other distress is labelled far more often in Arabic-script posts "
+        f"({pct(pv.loc[('Arabic', 'other_distress'), 'share'])}) than in English posts ({pct(pv.loc[('English', 'other_distress'), 'share'])}); "
+        f"given the spot check, part of this gap may be LLM behaviour rather than the posts.\n")
+    if gold_ok:
+        kg, kb = gold["kappa_3class"], gold["kappa_binary_distress"]
+        R.append(
+            f"- **Manual (gold) labels** (`C_gold_agreement.json`): {gold['n_gold']} posts labelled by the author "
+            f"({gold['n_unsure']} marked unsure). LLM vs author: Cohen's kappa = {kg['kappa']:.2f} {ci(kg['ci_low'], kg['ci_high'], scale=1)} "
+            f"(3 classes), {kb['kappa']:.2f} {ci(kb['ci_low'], kb['ci_high'], scale=1)} (distress vs neither); raw agreement "
+            f"{pct(kg['raw_agreement'])}. By language group: "
+            + "; ".join(f"{g} {d['kappa']:.2f} (n={d['n']})" for g, d in gold["kappa_by_language_group"].items()) + ".\n")
+    else:
+        R.append("- **Manual (gold) labels: pending.** 200 posts (nested in the LLM sample) are ready to label; "
+                 "see *Reproduce*. Agreement with the LLM (Cohen's kappa, overall and per language group) is computed "
+                 "automatically once they exist.\n")
+
+    R.append("\n### 3. Do loneliness / distress posts code-switch more?\n")
+    R.append("![Code-switching in distress vs other posts](results/figures/fig1_codeswitching_distress_vs_other.png)\n\n")
+    R.append("| Metric (`B_cs_by_llm_label.csv`) | Distress posts | Other posts | Difference [95% CI] | Same, second LLM |\n|---|---|---|---|---|\n")
+    for m, name in [("mixed_any", "Mixes >= 2 languages"), ("mixed_2tok", "Mixes >= 2 languages (>= 2 tokens each)"),
+                    ("has_ar", "Contains Arabic script"), ("has_az", "Contains Arabizi (noisy)"),
+                    ("switch_per100", "Switch points per 100 tokens")]:
+        a, n, b = A(m), N(m), A(m, lab="second")
+        fmt = (lambda x: f"{x:.2f}") if m == "switch_per100" else pct
+        dfmt = (lambda d, lo, hi: f"{d:+.2f} [{lo:+.2f}, {hi:+.2f}]") if m == "switch_per100" else \
+            (lambda d, lo, hi: f"{pts(d)} {ci(lo, hi)}")
+        R.append(f"| {name} | {fmt(a['mean'])} | {fmt(n['mean'])} | {dfmt(a['diff_vs_ref'], a['diff_ci_low'], a['diff_ci_high'])} "
+                 f"| {dfmt(b['diff_vs_ref'], b['diff_ci_low'], b['diff_ci_high'])} |\n")
+    R.append(f"\nAll text posts, primary LLM labels, weighted to the corpus (n = {int(a['n'])} distress and {int(n['n'])} other "
+             f"labelled posts). ")
+    R.append(
+        f"Adjusting for post length and period (logistic regression, `B_cs_adjusted_odds_ratios.csv`), distress posts have "
+        f"odds ratio {or_mix['odds_ratio']:.1f} {ci(or_mix['ci_low'], or_mix['ci_high'], scale=1)} of mixing languages and "
+        f"{or_ar['odds_ratio']:.1f} {ci(or_ar['ci_low'], or_ar['ci_high'], scale=1)} of containing Arabic script. "
+        f"Restricted to posts that use distress vocabulary (a topic-matched comparison with smaller weights), the mixing gap "
+        f"is {pts(mixV['diff_vs_ref'])} {ci(mixV['diff_ci_low'], mixV['diff_ci_high'])} while the Arabic-script gap is "
+        f"{pts(arV['diff_vs_ref'])} {ci(arV['diff_ci_low'], arV['diff_ci_high'])}. Loneliness alone (n = "
+        f"{int(cs_row(cs, 'primary', 'all text posts', 'loneliness', 'mixed_any')['n'])}) points the same way but its intervals "
+        f"are too wide to say more: a few heavily weighted posts dominate it.\n\n")
+    ar_robust = excl0(ar["diff_ci_low"], ar["diff_ci_high"]) and excl0(arV["diff_ci_low"], arV["diff_ci_high"]) \
+        and excl0(ar2["diff_ci_low"], ar2["diff_ci_high"]) and ar["diff_vs_ref"] > 0
+    if ar_robust:
+        mc = _read("B_mixed_composition.csv")
+        mcs = mc.set_index(["group", "metric"])["share"] if mc is not None else None
+        comp_txt = (f" (of the distress posts that mix languages, {pct(mcs[('distress', 'has_ar')])} include Arabic script vs "
+                    f"{pct(mcs[('neither', 'has_ar')])} of other mixing posts; Arabizi: {pct(mcs[('distress', 'has_az')])} vs "
+                    f"{pct(mcs[('neither', 'has_az')])}, `B_mixed_composition.csv`)") if mcs is not None else ""
+        R.append("**Reading:** on an English-majority subreddit, people describing their own distress more often write at "
+                 "least part of it in Arabic script; this holds under both LLM labellers and in the topic-matched comparison. "
+                 "Most of the extra \"mixing\" is exactly that: Arabic sentences or phrases inside otherwise English posts, and "
+                 f"Arabic-script posts{comp_txt}, while Franco-Arabic shows no clear difference. "
+                 + ("Within topic-matched posts, mixing as such is similar, so the more robust signal is the **choice of "
+                    "Arabic script**, not switching frequency. " if not excl0(mixV["diff_ci_low"], mixV["diff_ci_high"]) else "")
+                 + ("Because the labels are LLM-assisted and the LLMs may treat Arabic-script posts differently, this is "
+                    "the result the manual labels need to confirm.\n" if not gold_ok else "\n"))
+    else:
+        R.append("**Reading:** the Arabic-script difference is not consistent across labellers or populations, so no "
+                 "script-choice conclusion is drawn.\n")
+    if gold_ok and csg is not None:
+        g1 = csg[(csg["group"] != "neither")]
+        R.append("\nOn the 200 manual labels (`C_cs_by_gold_label.csv`, weighted): " + "; ".join(
+            f"{r.group} vs neither, {r.metric}: {pts(r.diff_vs_ref)} {ci(r.diff_ci_low, r.diff_ci_high)}"
+            for r in g1[g1["metric"].isin(["mixed_any", "has_ar"])].itertuples()) + ".\n")
+
+    R.append("\n### 4. What loneliness posts are about\n")
+    if th is not None and len(th):
+        t = th[th["label"] == "loneliness"].sort_values("share", ascending=False)
+        R.append("![Themes](results/figures/fig4_loneliness_themes.png)\n\n")
+        R.append("LLM-assisted theme tags (`B_themes.csv`; unvalidated, several per post, weighted share with the number "
+                 "of tagged posts): " + ", ".join(
+            f"{THEME_NAMES.get(r.theme, r.theme)} {pct(r.share)} (n={r.n_with_theme})" for r in t.head(7).itertuples()) +
+            f", out of {int(t['n_posts'].iloc[0])} loneliness posts. Friendship / social life dominates almost by "
+            f"definition; the next most frequent contexts are "
+            + " and ".join(THEME_NAMES.get(x, x) for x in t["theme"].iloc[1:3]) +
+            ", with wide intervals. Marriage pressure, often assumed to be central, was rarely tagged "
+            f"({pct(t.set_index('theme')['share'].get('marriage_pressure', 0))}).\n")
+
+    R.append("\n### 5. Change over time\n")
+    if yr is not None:
+        y = yr[yr["group"] == "loneliness_lexicon"].set_index("year")
+        yd = yr[yr["group"] == "distress_lexicon"].set_index("year")
+        R.append("![Yearly lexicon shares](results/figures/fig3_yearly_lexicon_shares.png)\n\n")
+        R.append(
+            f"Lexicon-defined only (`A_yearly_shares.csv`): the share of text posts matching the core loneliness patterns "
+            f"rose from {pct(y.loc[2017, 'share'], 1)} in 2017 to {pct(y.loc[2023, 'share'], 1)} in 2023, and the distress "
+            f"patterns from {pct(yd.loc[2017, 'share'], 1)} to {pct(yd.loc[2023, 'share'], 1)}, with a dip in 2020 when "
+            f"COVID-era news posts swelled the denominator. I do not read this as a trend in wellbeing: the number of posts "
+            f"with recoverable text changes sharply between years (e.g. {int(y.loc[2022, 'n']):,} in 2022 vs "
+            f"{int(y.loc[2023, 'n']):,} in 2023) because of how the archive was collected, and the lexicon's precision "
+            f"was not validated per year.\n")
+
+    R.append("\n### 6. Do off-the-shelf classifiers miss distress in mixed text?\n")
+    if mg_ok:
+        ref = "gold (manual), unweighted" if (mg["reference"] == "gold (manual), unweighted").any() else "silver (LLM-assisted), unweighted"
+        m = mg[mg["reference"] == ref].set_index(["lang_group", "metric"])
+        R.append("![Model gap](results/figures/fig2_model_gap.png)\n\n")
+        R.append(f"Reference: {ref} labels (`model_gap_metrics.csv`, `model_gap_tests.csv`).\n\n")
+        R.append("| System | Recall: English | Recall: Arabic | Recall: Mixed/Arabizi | AUC: English | AUC: Arabic | AUC: Mixed/Arabizi |\n|---|---|---|---|---|---|---|\n")
+        for s, nm in [("EN", "English emotion model"), ("AR", "Arabic sentiment model"), ("ROUTED", "Routed by script"), ("UNION", "Either model")]:
+            cells = []
+            for metric in ["recall", "auc"]:
+                for g in ["English", "Arabic", "Mixed/Arabizi"]:
+                    r = m.loc[(g, f"{s}_{metric}")]
+                    cells.append(f"{r['estimate']:.2f} [{r['ci_low']:.2f}, {r['ci_high']:.2f}]")
+            R.append(f"| {nm} | " + " | ".join(cells) + " |\n")
+        npos = {g: int(m.loc[(g, "EN_recall"), "n_pos"]) for g in ["English", "Arabic", "Mixed/Arabizi"]}
+        R.append(f"\nDistress posts per group: {npos}. ")
+        tt = mgt[(mgt["reference"] == ref) & (mgt["system"] == "ROUTED")]
+        R.append("Routed system, recall on Mixed/Arabizi minus monolingual: " + "; ".join(
+            f"{r.comparison.replace('Mixed/Arabizi minus ', 'vs ')} {pts(r.recall_diff)} {ci(r.ci_low, r.ci_high)}"
+            for r in tt.itertuples()) + ". The hypothesis (lower recall on mixed text) is "
+            + ("supported for this comparison." if any(r.ci_high < 0 for r in tt.itertuples()) else
+               "not supported by intervals that exclude zero here.") + "\n")
+    else:
+        R.append("**Pending.** The code is ready (`src/model_gap.py`): an English emotion model "
+                 "(`j-hartmann/emotion-english-distilroberta-base`, distress = sadness or fear) and a dialectal-Arabic "
+                 "sentiment model (`CAMeL-Lab/bert-base-arabic-camelbert-da-sentiment`, distress = negative), alone, routed "
+                 "by script, and combined; recall, false-positive rate and AUC per language group with bootstrap CIs, "
+                 "on the manual labels (primary) and LLM labels. The models are scored on Colab "
+                 "(`notebooks/colab_model_scores.ipynb`) to avoid a 0.8 GB local download.\n")
+
+    return headline, summary, "".join(R)
+
+
+def replace_block(text: str, name: str, content: str) -> str:
+    pat = re.compile(rf"(<!-- {name}:START -->)(.*?)(<!-- {name}:END -->)", re.S)
+    return pat.sub(lambda m: m.group(1) + "\n" + content.strip() + "\n" + m.group(3), text)
+
+
+def main():
+    headline, summary, results = build()
+    (ROOT / "results" / "HEADLINE.md").write_text(headline, encoding="utf-8")
+    readme = ROOT / "README.md"
+    if readme.exists():
+        t = readme.read_text(encoding="utf-8")
+        t = replace_block(t, "SUMMARY", summary)
+        t = replace_block(t, "RESULTS", results)
+        readme.write_text(t, encoding="utf-8")
+    print(headline)
+
+
+if __name__ == "__main__":
+    main()

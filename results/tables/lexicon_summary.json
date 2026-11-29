@@ -1,7 +1,7 @@
 {
   "lex_L_core": {
-    "posts": 618,
-    "comments": 5752
+    "posts": 350,
+    "comments": 2082
   },
   "lex_L_broad": {
     "posts": 903,
@@ -16,8 +16,8 @@
     "comments": 10239
   },
   "lex_any_core": {
-    "posts": 1249,
-    "comments": 12890
+    "posts": 1005,
+    "comments": 9310
   },
   "n_posts_corpus": 30663,
   "n_comments_corpus": 885369

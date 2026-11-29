@@ -14,6 +14,7 @@ Stages (in order):
              notebooks/colab_model_scores.ipynb placed in data/cache/)
   analysis   all tables in results/tables/
   figures    results/figures/*.png
+  report     numbers into README.md (between markers) and results/HEADLINE.md
 Stages that cannot run (missing key, missing labels, missing package) are skipped with a message;
 their cached outputs in data/ are used when present.
 """
@@ -23,7 +24,7 @@ import os
 import sys
 import time
 
-STAGES = ["ingest", "tagger", "tag", "lexicon", "sample", "llm", "models", "analysis", "figures"]
+STAGES = ["ingest", "tagger", "tag", "lexicon", "sample", "llm", "models", "analysis", "figures", "report"]
 
 
 def run(stage: str):
@@ -60,6 +61,8 @@ def run(stage: str):
         importlib.import_module("src.analysis").main()
     elif stage == "figures":
         importlib.import_module("src.figures").main()
+    elif stage == "report":
+        importlib.import_module("src.report").main()
     print(f"--- {stage}: {time.time() - t:.0f}s", flush=True)
 
 

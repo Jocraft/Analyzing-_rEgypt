@@ -1,0 +1,208 @@
+# Loneliness, distress and code-switching on r/Egypt
+
+*A small, reproducible study of how Egyptians on Reddit write about loneliness and emotional distress in
+English, Arabic script and Franco-Arabic (Arabizi).*
+
+> **Content note.** This project studies posts about loneliness, depression, self-harm and suicidal thoughts.
+> No post is quoted here. The examples below are paraphrased composites written for illustration; none of them is
+> a real post. If you are struggling, please reach out to someone you trust or to a local mental-health hotline or
+> emergency service.
+
+## Summary
+
+<!-- SUMMARY:START -->
+Using 142,253 r/Egypt submissions (2008-2023), of which 30,663 are text posts with enough text to analyse, I built a transparent token-level tagger for English, Arabic script and Franco-Arabic (Arabizi), a trilingual loneliness/distress lexicon, and an LLM-assisted labelling of a stratified 1,500-post sample. Weighted to the corpus, about 2.7% of text posts express loneliness and 6.8% other emotional distress (LLM-assisted). Those posts mix languages more often than other posts (39% vs 18%), mainly because they more often contain Arabic script (70% vs 31%); Arabizi is rare everywhere (~0.25% of tokens) and does not distinguish them. Two steps are still pending and marked as such: agreement with 200 manual labels, and the test of whether off-the-shelf English/Arabic classifiers miss distress more often in mixed text.
+<!-- SUMMARY:END -->
+
+## Research question
+
+1. How do Egyptians on r/Egypt express loneliness and emotional distress?
+2. Do loneliness/distress posts code-switch (English / Arabic script / Arabizi) more or less than other posts?
+3. Do off-the-shelf English-only or Arabic-only classifiers miss distress more often when the text is mixed?
+
+What the data suggests changing (see *Next steps*): on this English-majority forum, the informative variable is not
+switching frequency but **which script a person chooses for emotional disclosure**, so Q2 is better asked as
+*"When Egyptians write about their own distress in an English-dominant space, do they move toward Arabic, and in which
+script?"* Arabizi turned out to be rare (well under 1% of tokens), which limits what this corpus can say about it.
+
+## Data and method
+
+**Data.** The Pushshift-style r/Egypt dumps (all submissions and comments, Aug 2008 to Dec 2023) read directly from
+the zstandard-compressed files (`src/ingest.py`), not from the old cleaned CSV, which has mis-parsed rows. Text is
+cleaned (HTML entities, URLs, markdown links, zero-width characters) and `u/name` mentions are masked. Authors are
+replaced by a salted hash that never leaves the machine; it is used only to cap how many posts one person contributes
+to a sample and to cluster the bootstrap. The analysis unit is the **submission with body text** (title + body).
+
+**Token-level language tagging** (`src/langtag.py`). Every word token is tagged Arabic script, English, Arabizi, or
+*other* (names, numbers). Arabic script is detected deterministically. A Latin-script token is Arabizi if it uses
+Arabizi digits as letters (3ayez, ma3lesh, 7aga; with exclusions such as 3rd, 5k, ps4, cat6), is in a curated
+Arabizi list (~330 forms), or is a frequent word whose occurrences sit near confident Arabizi in at least 40% of
+cases (a corpus-derived "affinity"; words below 3% are English). Ambiguous forms (*ana, el, ya, mesh, bas*) and rare
+words take the majority label of their neighbours. Code-switching metrics per post: mixes at least two languages
+(at least 1 token each; robustness: at least 2 each), contains Arabic script, contains Arabizi, switch points per 100
+language tokens. The tagger was validated on a blind, stratified, population-weighted sample of 350 held-out tokens
+and 160 posts (Section 1).
+
+**Finding loneliness and distress.** (i) A trilingual lexicon (`src/lexicons/distress_lexicon.tsv`): seed
+expressions in English, Arabic script and Arabizi (*lonely / وحيد / wa7eed*, *no one to talk to / مفيش حد /
+mafeesh 7ad*, *depressed / مكتئب / mekta2eb*, *مخنوق / m5no2*), in a *core* (first-person) and a *broad* (topic) tier,
+expanded with terms over-represented in core-matched posts (log-odds with an informative Dirichlet prior) and kept
+only after manual review. (ii) **LLM-assisted labelling** (`src/llm_label.py`) of a stratified sample of 1,500 posts
+(lexicon status x language group, at most 2 posts per author, inverse-probability weights) into *loneliness*,
+*other emotional distress* or *neither* (schema: `docs/labeling_guide.md`), plus theme tags. A second LLM labelled the
+same posts for an agreement check. (iii) **Manual labels**: a 200-post subset, drawn by the same strata without
+looking at LLM output, for the author to label (gold set).
+
+**Analysis** (`src/analysis.py`, `src/stats.py`). Weighted estimates with stratified-bootstrap 95% CIs on the
+sample; author-cluster bootstrap on the full corpus; length- and period-adjusted logistic regressions. **Model-gap
+test** (`src/model_gap.py`): a small English emotion model and a small dialectal-Arabic sentiment model, alone and
+combined, scored per language group.
+
+## Results
+
+Every number in this section and in [`results/HEADLINE.md`](results/HEADLINE.md) is written by `src/report.py` from
+the tables in [`results/tables/`](results/tables/); file names are given in brackets.
+
+<!-- RESULTS:START -->
+### 1. Data and languages
+- **Submissions:** 142,253 (2008-08-12 to 2023-12-31), no duplicate IDs. Body text is available for 31,043; 34,016 bodies are `[removed]`, 14,099 `[deleted]` and 63,095 are link/image posts. 246 exact-duplicate text posts were dropped. **Analysis corpus: 30,663 text posts** with at least 5 language-tagged tokens.
+- **Comments:** 1,248,706 (100 duplicate IDs removed); 885,369 non-bot comments with at least 5 language tokens (used only descriptively).
+- **Language mix (tokens, analysis corpus):** English 69.6%, Arabic script 30.2%, Arabizi 0.25%. 20.5% of posts mix at least two of the three (14.8% with at least 2 tokens of each); 6.7% contain any Arabizi token.
+- **Tagger validation** (`tagger_validation_test.json`, `tagger_validation_posts.json`; labelled by Claude, blind to the tagger output, not yet checked by the author): on 350 held-out Latin-script tokens, English and Arabizi were almost never confused with each other; most errors were proper names. Token-level Arabizi precision 0.84 [0.78, 0.91]. At the post level, "contains Arabizi" has precision 0.72 [0.60, 0.83] and recall 0.64 [0.46, 0.89] (60 + 100 posts checked), so **Arabizi results are noisy**; Arabic-script detection is deterministic.
+
+### 2. Labels: lexicon, LLM and (pending) manual
+- **Lexicon** (`lexicon_summary.json`, corrected v2): 350 of 30,663 posts hit the core loneliness patterns and 728 the core distress patterns (2,082 and 7,355 comments). Against the LLM labels, the lexicon version used to draw the sample had low precision and recall (`B_lexicon_vs_llm.csv`), so it serves for sampling, not measurement:
+
+| Lexicon detector (v1, used for sampling) | Precision | Recall |
+|---|---|---|
+| loneliness core lexicon vs LLM loneliness | 0.35 | 0.26 |
+| any core lexicon vs LLM distress (either) | 0.55 | 0.24 |
+| core+broad lexicon vs LLM distress (either) | 0.45 | 0.44 |
+
+  The English core loneliness patterns were mostly right (57% of sampled hits labelled loneliness) but the Arabic-script ones were not (23%): the pattern for وحيد (lonely) also matched الوحيد ("the only"). It was fixed afterwards (v2, used for the corpus-level tables) but the sample keeps the strata it was drawn with; the sampling weights keep the estimates unbiased, the bug only costs precision.
+- **LLM-assisted labels** (`B_meta.json`): 1,500 posts labelled by `nvidia/nemotron-3-ultra-550b-a55b` (temperature 0, batches of 8). A second, smaller LLM (`nvidia/nemotron-3.5-lightning-30b-a3b`) labelled the same posts: agreement kappa = 0.60 [0.56, 0.63] (3 classes), lowest on Arabic-script posts (kappa = 0.53) and highest on English (0.63). The second model labels more posts as distress. A spot check of Arabic-script posts that matched no lexicon pattern but were labelled distress found clear cases (hopelessness, exam failure, abuse) but also general complaints about the country, which the schema says should be "neither".
+- **Weighted prevalence** (`B_label_prevalence_by_language.csv`): loneliness 2.7% [1.5%, 4.7%], other distress 6.8% [4.9%, 8.9%] of text posts. Other distress is labelled far more often in Arabic-script posts (17%) than in English posts (3%); given the spot check, part of this gap may be LLM behaviour rather than the posts.
+- **Manual (gold) labels: pending.** 200 posts (nested in the LLM sample) are ready to label; see *Reproduce*. Agreement with the LLM (Cohen's kappa, overall and per language group) is computed automatically once they exist.
+
+### 3. Do loneliness / distress posts code-switch more?
+![Code-switching in distress vs other posts](results/figures/fig1_codeswitching_distress_vs_other.png)
+
+| Metric (`B_cs_by_llm_label.csv`) | Distress posts | Other posts | Difference [95% CI] | Same, second LLM |
+|---|---|---|---|---|
+| Mixes >= 2 languages | 39% | 18% | +21 points [+8, +35] | +13 points [+3, +24] |
+| Mixes >= 2 languages (>= 2 tokens each) | 33% | 12% | +21 points [+7, +34] | +12 points [+4, +23] |
+| Contains Arabic script | 70% | 31% | +38 points [+24, +51] | +42 points [+30, +54] |
+| Contains Arabizi (noisy) | 11% | 5% | +6 points [-3, +18] | +2 points [-4, +10] |
+| Switch points per 100 tokens | 1.12 | 1.05 | +0.07 [-0.42, +0.67] | +0.16 [-0.35, +0.75] |
+
+All text posts, primary LLM labels, weighted to the corpus (n = 633 distress and 867 other labelled posts). Adjusting for post length and period (logistic regression, `B_cs_adjusted_odds_ratios.csv`), distress posts have odds ratio 2.0 [1.03, 3.89] of mixing languages and 4.0 [1.76, 8.98] of containing Arabic script. Restricted to posts that use distress vocabulary (a topic-matched comparison with smaller weights), the mixing gap is +5 points [-2, +10] while the Arabic-script gap is +17 points [+10, +24]. Loneliness alone (n = 226) points the same way but its intervals are too wide to say more: a few heavily weighted posts dominate it.
+
+**Reading:** on an English-majority subreddit, people describing their own distress more often write at least part of it in Arabic script; this holds under both LLM labellers and in the topic-matched comparison. Most of the extra "mixing" is exactly that: Arabic sentences or phrases inside otherwise English posts, and Arabic-script posts (of the distress posts that mix languages, 91% include Arabic script vs 77% of other mixing posts; Arabizi: 28% vs 29%, `B_mixed_composition.csv`), while Franco-Arabic shows no clear difference. Within topic-matched posts, mixing as such is similar, so the more robust signal is the **choice of Arabic script**, not switching frequency. Because the labels are LLM-assisted and the LLMs may treat Arabic-script posts differently, this is the result the manual labels need to confirm.
+
+### 4. What loneliness posts are about
+![Themes](results/figures/fig4_loneliness_themes.png)
+
+LLM-assisted theme tags (`B_themes.csv`; unvalidated, several per post, weighted share with the number of tagged posts): friendship / social life 95% (n=211), study / university 34% (n=60), living abroad / migration 33% (n=54), mental-health treatment 17% (n=58), romantic relationship 11% (n=43), family 11% (n=48), work / career 6% (n=28), out of 226 loneliness posts. Friendship / social life dominates almost by definition; the next most frequent contexts are study / university and living abroad / migration, with wide intervals. Marriage pressure, often assumed to be central, was rarely tagged (2%).
+
+### 5. Change over time
+![Yearly lexicon shares](results/figures/fig3_yearly_lexicon_shares.png)
+
+Lexicon-defined only (`A_yearly_shares.csv`): the share of text posts matching the core loneliness patterns rose from 0.4% in 2017 to 1.5% in 2023, and the distress patterns from 1.0% to 3.1%, with a dip in 2020 when COVID-era news posts swelled the denominator. I do not read this as a trend in wellbeing: the number of posts with recoverable text changes sharply between years (e.g. 4,511 in 2022 vs 11,038 in 2023) because of how the archive was collected, and the lexicon's precision was not validated per year.
+
+### 6. Do off-the-shelf classifiers miss distress in mixed text?
+**Pending.** The code is ready (`src/model_gap.py`): an English emotion model (`j-hartmann/emotion-english-distilroberta-base`, distress = sadness or fear) and a dialectal-Arabic sentiment model (`CAMeL-Lab/bert-base-arabic-camelbert-da-sentiment`, distress = negative), alone, routed by script, and combined; recall, false-positive rate and AUC per language group with bootstrap CIs, on the manual labels (primary) and LLM labels. The models are scored on Colab (`notebooks/colab_model_scores.ipynb`) to avoid a 0.8 GB local download.
+<!-- RESULTS:END -->
+
+### Illustration (paraphrased composites, not real posts)
+
+- A student who moved to Cairo for university writes in English about weekends with no one to talk to, then
+  switches to Arabic script for the one sentence about their mother.
+- A young professional writes an Arabic-script post about feeling *مخنوق* (suffocated) by work and family
+  expectations, with English only for job titles.
+- A short Arabizi post asks whether anyone else feels *wa7eed* since their friends emigrated.
+
+## Limitations
+
+- **Labels.** The main comparison uses LLM-assisted labels. Two LLMs agree only moderately (kappa about 0.6), less
+  on Arabic-script posts, and a spot check suggests the primary LLM is liberal with Arabic-script complaints. Until
+  the 200 manual labels are in, treat the Arabic-script result as preliminary. Theme tags are LLM-assisted and
+  unvalidated.
+- **Weights and precision.** Loneliness posts are rare (a few percent of posts); the stratified design makes them
+  numerous in the sample, but a handful of heavily weighted posts from strata without lexicon hits drive the
+  loneliness-only estimates, so their intervals are wide.
+- **Arabizi measurement is noisy** (post-level precision about 0.7, recall about 0.6), mostly because of proper names
+  written in Arabizi and Arabic loanwords inside English sentences. Validation labels were produced by Claude (an AI
+  assistant) blind to the tagger output, not yet by the author. The token-level test was scored before a final small
+  fix (digit tokens whose letters are English words, e.g. *cat6*); the post-level check used the final tagger.
+- **Lexicon bug.** The first lexicon matched الوحيد ("the only") as "lonely"; it was fixed after the sample was drawn.
+  The sample keeps its original strata; weights keep estimates unbiased, the bug only reduced efficiency.
+- **Selection.** 48k submissions lost their text to removal or deletion; people may delete distress posts more
+  often. How the archive captured text changes over time (e.g. 2023), so yearly shares are descriptive only.
+- **Population.** r/Egypt is English-dominant and skews young, urban, educated and diaspora. Nothing here describes
+  Egyptians in general. Comments were tagged and lexicon-matched but not labelled.
+- **No individual inference.** Labels describe what a post expresses, not a person's mental state. This is not a
+  diagnostic tool and should not be used as one.
+
+## Ethics
+
+The data are public Reddit posts from a widely shared research dump, but they touch mental health, so: no
+usernames, author IDs, post IDs, permalinks or quotes are committed or shown; authors are only ever handled as
+salted hashes on the local machine; `u/name` mentions are masked before any processing; every word-level table that
+is committed is filtered against all usernames in the dump and only lists words used by at least 10 different
+people; results are aggregates. Files containing post text (the processed tables, the LLM cache, the manual-labelling
+sheet) stay in `data/`, which is gitignored. Posts sent to the LLM API carried no identifiers and were truncated to
+1,200 characters. The examples above are invented composites.
+
+The repository's first commit (the course project, now in `legacy/`) already contains the raw dumps (Git LFS),
+a cleaned CSV with post IDs and text, and notebook outputs; this history was not rewritten.
+
+## Reproduce
+
+```bash
+# Python 3.14 (stdlib zstd) e.g. the `Training-env-torch` conda env, or: pip install -r requirements.txt (+ zstandard on <3.14)
+# raw dumps -> data/raw/  (they are in the first commit via Git LFS)
+git lfs fetch origin 96bcbb0 && git checkout 96bcbb0 -- reddit_data/ && mv reddit_data/*.zst data/raw/ && git rm -r -q --cached reddit_data
+echo "NVIDIA_KEY=..." > .env          # only needed for new LLM labels; labels are cached in data/cache/
+python run_pipeline.py                # ~30 min on a laptop CPU (+ ~20 min of API calls on a fresh run)
+```
+
+The pipeline runs `ingest -> tagger -> tag -> lexicon -> sample -> llm -> models -> analysis -> figures -> report`
+and skips (with a message) any stage whose inputs are missing. Two steps need a person:
+
+1. **Manual labels.** Open `data/labeling/label_tool.html` in a browser, label the 200 posts (keys 1/2/3, about an
+   hour), export `manual_labels_200_filled.csv` into `data/labeling/`, then `python run_pipeline.py --from analysis`.
+2. **Model scores.** Open
+   [`notebooks/colab_model_scores.ipynb`](https://colab.research.google.com/github/Mohamed-Yossri/Analyzing-_rEgypt/blob/main/notebooks/colab_model_scores.ipynb)
+   in Colab (T4 GPU, *Run all*, ~10 min), put the downloaded `model_scores_by_text.csv.gz` in `data/cache/`, then
+   `python run_pipeline.py --from models`. (Or `pip install transformers` and run locally.)
+
+LLM labels are cached locally, so reruns reproduce the same tables. A fresh run against the API may differ
+slightly: the model is deterministic in principle (temperature 0) but the provider can change.
+
+## Repository layout
+
+```
+src/            pipeline code (ingest, tagger, lexicon, sampling, LLM labels, model gap, analysis, figures, report)
+src/lexicons/   tagger word lists and the trilingual loneliness/distress lexicon (with source = seed / expansion)
+results/        aggregate tables and figures (no text, no identifiers) + HEADLINE.md
+notebooks/      Colab notebook for the classifier scores
+docs/           labelling guide
+data/           local only, gitignored: raw dumps, processed tables, caches, labelling files
+legacy/         the original course project (December 2024)
+```
+
+## Next steps
+
+- Finish the gold set and report LLM-vs-human agreement per language group; if the LLM is more liberal on Arabic
+  posts, re-estimate with the human labels as the reference.
+- Ask Q2 as a script-choice question and model it at the sentence level (which sentences of a post move to Arabic?).
+- Test the same questions on a corpus where Arabizi is common (e.g. Egyptian Twitter/X or Facebook comments).
+- Extend the model-gap test to a multilingual model and to models fine-tuned on Arabic mental-health data.
+
+## Credit
+
+This repository started as a team project for the *Social Data Analytics* course (Faculty of Computer and Data
+Science, Alexandria University, December 2024): a bilingual LDA / VADER / `langdetect` analysis of r/Egypt, preserved
+unchanged in [`legacy/`](legacy/). The present study (Mohamed Yossri El-Wally, 2026) rebuilds it around a single
+question, with new code throughout. Code was written with the help of Claude (Anthropic), which also produced the
+tagger validation labels as noted above.

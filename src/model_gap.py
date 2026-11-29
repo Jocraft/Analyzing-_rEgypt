@@ -97,77 +97,61 @@ def run_models(device: str = "cpu") -> bool:
     return True
 
 
-def _auc(y, s, w):
-    """Weighted ROC-AUC (probability a random positive outscores a random negative)."""
-    y, s, w = np.asarray(y, bool), np.asarray(s, float), np.asarray(w, float)
-    if y.all() or (~y).all():
-        return np.nan
-    order = np.argsort(s)
-    s, y, w = s[order], y[order], w[order]
-    # rank-based with ties: cumulative negative weight below each positive
-    neg_w = np.where(~y, w, 0.0)
-    cum_neg = np.cumsum(neg_w) - neg_w
-    # tie correction
-    df = pd.DataFrame({"s": s, "neg": neg_w})
-    tie_neg = df.groupby("s")["neg"].transform("sum").to_numpy()
-    first_cum = pd.Series(cum_neg).groupby(s).transform("min").to_numpy()
-    below = first_cum + 0.5 * tie_neg
-    pos = y
-    return float(np.sum(w[pos] * below[pos]) / (np.sum(w[pos]) * np.sum(neg_w)))
+SYSTEMS = ["EN", "AR", "UNION", "ROUTED"]
 
 
-def metrics(df: pd.DataFrame, ref: str, weight: str | None) -> dict:
-    w = df[weight].to_numpy() if weight else np.ones(len(df))
-    y = df[ref].to_numpy(bool)
+def _metrics_arr(y, w, P, S) -> dict:
+    """y: bool labels, w: weights, P/S: dicts system -> predictions / scores (numpy arrays)."""
+    from sklearn.metrics import roc_auc_score
     res = {}
-    for sysname, pred, score in [("EN", "EN_pred", "EN_score"), ("AR", "AR_pred", "AR_score"),
-                                 ("UNION", "UNION_pred", "UNION_score"), ("ROUTED", "ROUTED_pred", "ROUTED_score")]:
-        p = df[pred].to_numpy(bool)
-        res[f"{sysname}_recall"] = np.sum(w * (p & y)) / np.sum(w * y) if np.sum(w * y) else np.nan
-        res[f"{sysname}_fpr"] = np.sum(w * (p & ~y)) / np.sum(w * ~y) if np.sum(w * ~y) else np.nan
-        res[f"{sysname}_auc"] = _auc(y, df[score].to_numpy(), w)
-    res["n"] = len(df)
-    res["n_pos"] = int(y.sum())
+    wy, wn = np.sum(w * y), np.sum(w * ~y)
+    for s in SYSTEMS:
+        p = P[s]
+        res[f"{s}_recall"] = np.sum(w * (p & y)) / wy if wy else np.nan
+        res[f"{s}_fpr"] = np.sum(w * (p & ~y)) / wn if wn else np.nan
+        res[f"{s}_auc"] = roc_auc_score(y, S[s], sample_weight=w) if (wy and wn) else np.nan
     return res
 
 
-def evaluate(ref_name: str, df: pd.DataFrame, ref: str, weight: str | None, strata: str, B: int = 2000, seed: int = 0):
+def evaluate(ref_name: str, df: pd.DataFrame, ref: str, weight: str | None, strata: str, B: int = 1000, seed: int = 0):
+    """Per language group: point estimates + stratified-bootstrap CIs; and the test that recall on
+    Mixed/Arabizi posts is lower than on each monolingual group (independent bootstraps per group)."""
     rng = np.random.default_rng(seed)
-    rows = []
+    rows, boot_recall = [], {}
     for g in GROUPS + ["All"]:
-        d = df if g == "All" else df[df["lang_group"] == g]
+        d = (df if g == "All" else df[df["lang_group"] == g]).reset_index(drop=True)
         if len(d) == 0:
             continue
-        point = metrics(d, ref, weight)
+        y = d[ref].to_numpy(bool)
+        w = d[weight].to_numpy(float) if weight else np.ones(len(d))
+        P = {s: d[f"{s}_pred"].to_numpy(bool) for s in SYSTEMS}
+        S = {s: d[f"{s}_score"].to_numpy(float) for s in SYSTEMS}
+        point = _metrics_arr(y, w, P, S)
+        groups = [np.flatnonzero(d[strata].to_numpy() == st) for st in pd.unique(d[strata])]
         boots = []
         for _ in range(B):
-            parts = [x.iloc[rng.integers(0, len(x), len(x))] for _, x in d.groupby(strata)]
-            boots.append(metrics(pd.concat(parts), ref, weight))
+            idx = np.concatenate([gi[rng.integers(0, len(gi), len(gi))] for gi in groups])
+            boots.append(_metrics_arr(y[idx], w[idx], {s: P[s][idx] for s in SYSTEMS}, {s: S[s][idx] for s in SYSTEMS}))
         bdf = pd.DataFrame(boots)
+        boot_recall[g] = bdf
         for k, v in point.items():
-            if k in ("n", "n_pos"):
-                continue
             rows.append(dict(reference=ref_name, lang_group=g, metric=k, estimate=v,
                              ci_low=bdf[k].quantile(.025), ci_high=bdf[k].quantile(.975),
-                             n=point["n"], n_pos=point["n_pos"]))
-    # Hypothesis: recall on Mixed/Arabizi is lower than on each monolingual group (bootstrap of difference)
+                             n=len(d), n_pos=int(y.sum())))
+    point_df = pd.DataFrame(rows)
     tests = []
-    for sysname in ["EN", "AR", "UNION", "ROUTED"]:
+    for s in SYSTEMS:
         for mono in ["English", "Arabic"]:
-            a, b = df[df["lang_group"] == "Mixed/Arabizi"], df[df["lang_group"] == mono]
-            if len(a) == 0 or len(b) == 0:
+            if "Mixed/Arabizi" not in boot_recall or mono not in boot_recall:
                 continue
-            diffs = []
-            for _ in range(B):
-                aa = pd.concat([x.iloc[rng.integers(0, len(x), len(x))] for _, x in a.groupby(strata)])
-                bb = pd.concat([x.iloc[rng.integers(0, len(x), len(x))] for _, x in b.groupby(strata)])
-                diffs.append(metrics(aa, ref, weight)[f"{sysname}_recall"] - metrics(bb, ref, weight)[f"{sysname}_recall"])
-            diffs = np.asarray(diffs)
-            est = metrics(a, ref, weight)[f"{sysname}_recall"] - metrics(b, ref, weight)[f"{sysname}_recall"]
-            tests.append(dict(reference=ref_name, system=sysname, comparison=f"Mixed/Arabizi minus {mono}",
+            k = f"{s}_recall"
+            diffs = (boot_recall["Mixed/Arabizi"][k] - boot_recall[mono][k]).to_numpy()
+            est = (point_df.query("lang_group == 'Mixed/Arabizi' and metric == @k")["estimate"].iloc[0]
+                   - point_df.query("lang_group == @mono and metric == @k")["estimate"].iloc[0])
+            tests.append(dict(reference=ref_name, system=s, comparison=f"Mixed/Arabizi minus {mono}",
                               recall_diff=est, ci_low=np.nanquantile(diffs, .025), ci_high=np.nanquantile(diffs, .975),
                               p_one_sided_mixed_lower=float(np.nanmean(diffs >= 0))))
-    return pd.DataFrame(rows), pd.DataFrame(tests)
+    return point_df, pd.DataFrame(tests)
 
 
 def main(device: str = "cpu"):
@@ -191,16 +175,20 @@ def main(device: str = "cpu"):
         lab = lab[lab["model"] == model]
         s = df.merge(lab[["sample_id", "llm_label"]], on="sample_id")
         s["distress"] = s["llm_label"].isin(["loneliness", "other_distress"])
-        r, t = evaluate(f"silver (LLM-assisted: {model}), weighted", s, "distress", "weight", "stratum")
-        all_rows.append(r); all_tests.append(t)
+        for name, w in [("unweighted", None), ("weighted", "weight")]:
+            r, t = evaluate(f"silver (LLM-assisted), {name}", s, "distress", w, "stratum")
+            all_rows.append(r); all_tests.append(t)
 
     gold_path = PROCESSED / "gold_labels.parquet"
     if gold_path.exists():
         gl = pd.read_parquet(gold_path)
         g = df.merge(gl[["sample_id", "gold_label"]], on="sample_id")
         g["distress"] = g["gold_label"].isin(["loneliness", "other_distress"])
-        r, t = evaluate("gold (manual), weighted", g, "distress", "gold_weight", "stratum")
-        all_rows.append(r); all_tests.append(t)
+        # unweighted = recall over the labelled distress posts (primary for this test: with 200 posts,
+        # a single no-lexicon-hit post can carry a weight > 1,000); weighted = corpus-representative
+        for name, w in [("unweighted", None), ("weighted", "gold_weight")]:
+            r, t = evaluate(f"gold (manual), {name}", g, "distress", w, "stratum")
+            all_rows.append(r); all_tests.append(t)
 
     if not all_rows:
         print("No reference labels yet (need LLM labels and/or gold labels).")

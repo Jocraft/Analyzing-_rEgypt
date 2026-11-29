@@ -91,26 +91,46 @@ def corpus_level():
     print("A done")
 
 
-def load_silver():
+def load_silver(model: str | None = None):
     p = PROCESSED / "llm_labels.parquet"
     if not p.exists():
         return None
     lab = pd.read_parquet(p)
     from .llm_label import PRIMARY_MODEL
-    model = PRIMARY_MODEL if PRIMARY_MODEL in set(lab["model"]) else lab["model"].value_counts().idxmax()
+    if model is None:
+        model = PRIMARY_MODEL if PRIMARY_MODEL in set(lab["model"]) else lab["model"].value_counts().idxmax()
+    if model not in set(lab["model"]):
+        return None
     samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
     s = samp.merge(lab[lab["model"] == model][["sample_id", "llm_label", "llm_themes", "llm_conf"]], on="sample_id")
+    s["label2"] = np.where(s["llm_label"] == "neither", "neither", "distress")   # loneliness OR other distress
     s.attrs["model"] = model
     return s
 
 
+def _cs_table(s: pd.DataFrame, label_col: str, population: str, labeller: str) -> pd.DataFrame:
+    rows = []
+    for m in CS_METRICS:
+        r = group_means(s[m].astype(float), s[label_col], weights=s["weight"], strata=s["stratum"],
+                        ref="neither", B=1000)
+        r.insert(0, "metric", m)
+        rows.append(r)
+    out = pd.concat(rows)
+    out.insert(0, "population", population)
+    out.insert(0, "labeller", labeller)
+    return out
+
+
 def sample_level():
+    from .llm_label import PRIMARY_MODEL, SECOND_MODEL
     s = load_silver()
     if s is None:
         print("B skipped: no LLM labels yet")
         return
     model = s.attrs["model"]
-    meta = dict(model=model, n_labelled=int(len(s)), note="LLM-assisted labels, weighted to the corpus")
+    meta = dict(primary_model=model, n_labelled=int(len(s)),
+                note="LLM-assisted labels; estimates weighted to the corpus with the sampling weights")
+
     # Weighted prevalence of each label overall and by language group.
     prev = []
     for g, d in [("All", s)] + list(s.groupby("lang_group")):
@@ -121,34 +141,75 @@ def sample_level():
                              ci_low=r["ci_low"].iloc[0], ci_high=r["ci_high"].iloc[0]))
     _save(pd.DataFrame(prev), "B_label_prevalence_by_language.csv")
 
-    rows = []
-    for m in CS_METRICS:
-        r = group_means(s[m].astype(float), s["llm_label"], weights=s["weight"], strata=s["stratum"],
-                        ref="neither", B=1000)
-        r.insert(0, "metric", m)
-        rows.append(r)
-    _save(pd.concat(rows), "B_cs_by_llm_label.csv")
+    # Code-switching by label: 3-way and binary (distress = loneliness or other distress), for both
+    # labellers, in (i) all text posts and (ii) posts containing loneliness/distress vocabulary
+    # (lexicon core or broad hit at sampling time; smaller weights, so tighter intervals).
+    tabs = []
+    for lbl_model in [PRIMARY_MODEL, SECOND_MODEL]:
+        sm = s if lbl_model == model else load_silver(lbl_model)
+        if sm is None:
+            continue
+        short = "primary" if lbl_model == PRIMARY_MODEL else "second"
+        for pop, d in [("all text posts", sm), ("posts with distress vocabulary", sm[sm["lex_status"] != "no_hit"])]:
+            tabs.append(_cs_table(d, "llm_label", pop, short))
+            tabs.append(_cs_table(d, "label2", pop, short))
+    # the "neither" rows are identical in the 3-way and binary tables; keep one copy
+    cs = pd.concat(tabs).drop_duplicates(subset=["labeller", "population", "metric", "group"])
+    _save(cs, "B_cs_by_llm_label.csv")
+
+    # What the mixing consists of: among posts that mix languages, share containing Arabic script / Arabizi.
+    comp = []
+    for lab in ["distress", "neither"]:
+        d = s[(s["label2"] == lab) & s["mixed_any"]]
+        for m in ["has_ar", "has_az"]:
+            r = group_means(d[m].astype(float), np.repeat("x", len(d)), weights=d["weight"], strata=d["stratum"], B=1000)
+            comp.append(dict(group=lab, among="posts that mix languages", metric=m, n=len(d), share=r["mean"].iloc[0],
+                             ci_low=r["ci_low"].iloc[0], ci_high=r["ci_high"].iloc[0]))
+    _save(pd.DataFrame(comp), "B_mixed_composition.csv")
 
     covars = pd.DataFrame({"log_len": np.log(s["n_lang"]), "post2020": (s["year"] >= 2020).astype(float)})
     adj = []
-    for lab in ["loneliness", "other_distress"]:
-        sel = s["llm_label"].isin([lab, "neither"]).to_numpy()
+    for lab, col in [("loneliness", "llm_label"), ("other_distress", "llm_label"), ("distress", "label2")]:
+        sel = s[col].isin([lab, "neither"]).to_numpy()
         for m in ["mixed_any", "mixed_2tok", "has_ar", "has_az"]:
-            r = adjusted_logit(s.loc[sel, m], s.loc[sel, "llm_label"] == lab, covars[sel],
+            r = adjusted_logit(s.loc[sel, m], s.loc[sel, col] == lab, covars[sel],
                                weights=s.loc[sel, "weight"], strata=s.loc[sel, "stratum"].to_numpy(), B=300)
-            adj.append(dict(group=lab, metric=m, **r))
+            adj.append(dict(group=lab, metric=m, covariates="log length, post-2020", **r))
     _save(pd.DataFrame(adj), "B_cs_adjusted_odds_ratios.csv")
 
-    # Lexicon as a detector, against LLM labels (weighted).
-    s["distress"] = s["llm_label"].isin(["loneliness", "other_distress"])
+    # Lexicon (version used to draw the sample) as a detector, against LLM labels (weighted).
+    s["distress"] = s["label2"] == "distress"
     det = []
     for name, pred, ref in [("loneliness core lexicon vs LLM loneliness", s["lex_status"] == "L_core", s["llm_label"] == "loneliness"),
                             ("any core lexicon vs LLM distress (either)", s["lex_status"].isin(["L_core", "D_core"]), s["distress"]),
                             ("core+broad lexicon vs LLM distress (either)", s["lex_status"] != "no_hit", s["distress"])]:
         w = s["weight"]
         tp, fp, fn = (w * (pred & ref)).sum(), (w * (pred & ~ref)).sum(), (w * (~pred & ref)).sum()
-        det.append(dict(detector=name, precision=tp / (tp + fp), recall=tp / (tp + fn), n=len(s)))
+        det.append(dict(detector=name, lexicon_version="v1 (sampling)", precision=tp / (tp + fp),
+                        recall=tp / (tp + fn), n=len(s)))
     _save(pd.DataFrame(det), "B_lexicon_vs_llm.csv")
+    # unweighted precision of each sampling stratum (share labelled loneliness / distress)
+    strat = (s.groupby(["lex_status", "lang_group"])
+             .agg(n=("llm_label", "size"), share_loneliness=("llm_label", lambda x: (x == "loneliness").mean()),
+                  share_other_distress=("llm_label", lambda x: (x == "other_distress").mean()),
+                  share_neither=("llm_label", lambda x: (x == "neither").mean()))
+             .reset_index())
+    _save(strat, "B_labels_by_stratum.csv")
+
+    # Agreement between the two LLM labellers.
+    s2 = load_silver(SECOND_MODEL)
+    if s2 is not None:
+        j = s[["sample_id", "llm_label", "lang_group"]].merge(
+            s2[["sample_id", "llm_label"]].rename(columns={"llm_label": "l2"}), on="sample_id")
+        bin_ = lambda x: np.where(x == "neither", "neither", "distress")
+        meta["second_model"] = SECOND_MODEL
+        meta["llm_llm_kappa_3class"] = kappa_ci(j["llm_label"], j["l2"], LABEL_ORDER)
+        meta["llm_llm_kappa_binary"] = kappa_ci(bin_(j["llm_label"]), bin_(j["l2"]))
+        meta["llm_llm_kappa_by_language_group"] = {g: kappa_ci(d["llm_label"], d["l2"], LABEL_ORDER)
+                                                   for g, d in j.groupby("lang_group")}
+        meta["llm_llm_confusion_primary_rows"] = pd.crosstab(j["llm_label"], j["l2"]).to_dict(orient="index")
+        meta["label_counts"] = {"primary": s["llm_label"].value_counts().to_dict(),
+                                "second": s2["llm_label"].value_counts().to_dict()}
 
     # Themes among loneliness and other-distress posts (LLM-assisted, unvalidated).
     th = []
@@ -160,10 +221,10 @@ def sample_level():
         for t in allth:
             has = d["llm_themes"].str.split("|").apply(lambda x: t in x).astype(float)
             r = group_means(has, np.repeat("x", len(d)), weights=d["weight"], strata=d["stratum"], B=1000)
-            th.append(dict(label=lab, theme=t, n_posts=len(d), share=r["mean"].iloc[0],
-                           ci_low=r["ci_low"].iloc[0], ci_high=r["ci_high"].iloc[0]))
+            th.append(dict(label=lab, theme=t, n_posts=len(d), n_with_theme=int(has.sum()),
+                           share=r["mean"].iloc[0], ci_low=r["ci_low"].iloc[0], ci_high=r["ci_high"].iloc[0]))
     _save(pd.DataFrame(th), "B_themes.csv")
-    (TABLES / "B_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    (TABLES / "B_meta.json").write_text(json.dumps(meta, indent=2, default=float), encoding="utf-8")
     print("B done")
 
 

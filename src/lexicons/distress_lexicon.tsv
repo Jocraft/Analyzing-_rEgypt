@@ -9,7 +9,7 @@ L07	loneliness	core	en	\bfeel(?:ing|s)?\s+(?:so\s+|very\s+|really\s+)?(?:invisib
 L08	loneliness	broad	en	\bisolation\b|\bisolated\b	isolation (also political / COVID senses)	seed
 L09	loneliness	broad	en	\b(?:make|making|find|finding|meet|meeting)\s+(?:new\s+|some\s+)?friends\b	making friends (friend-seeking)	seed
 L10	loneliness	broad	en	\balone\b	alone (any sense)	seed
-L11	loneliness	core	ar	{B}{P}وحيد(?:ه|ين)?{E}	وحيد / وحيدة (lonely; also a male name)	seed
+L11	loneliness	core	ar	{B}(?:و|ف)?(?:انا|اني|انى|حاسس|حاسه|بحس|عايش|عايشه|قاعد|قاعده|بقيت|كنت|حسيت|بقى|بقا)\s+(?:انا\s+|اني\s+|نفسي\s+|بنفسي\s+)?(?:وحيد|وحيده){E}|{B}(?:و|ف)?وحيد(?:ه)?\s+(?:جدا|اوي|اوى|خالص|ومليش|ومعنديش){E}	I am / feel (so) lonely (وحيد). v2: the first version also matched الوحيد = "the only" and the name Wahid; it was used to draw the sample (strata frozen)	seed-v2
 L12	loneliness	core	ar	{B}{P}وحدتي{E}|{B}(?:بال|في ال)وحده{E}|{B}(?:احساس|شعور|حاسس|حاسه|بحس)\s+بال?وحده{E}	my loneliness / feeling of loneliness	seed
 L13	loneliness	core	ar	{B}(?:و|ف)?(?:ما|م)ليش\s+(?:حد|حدا|صحاب|اصحاب|اصدقاء|صاحب|صاحبه){E}|{B}(?:و|ف)?(?:ما|م)عنديش\s+(?:حد|صحاب|اصحاب|اصدقاء|صاحب|صاحبه){E}	I have no one / no friends	seed
 L14	loneliness	core	ar	{B}(?:و|ف)?(?:محدش|مفيش\s+حد|ولا\s+حد)\s+(?:بيكلمني|بيسال|بيسأل|حاسس|فاهمني|معايا|جنبي|يسمعني|بيسمعني|اتكلم|اكلمه|بيهتم|يهتم)	no one talks to / understands / is with me	seed

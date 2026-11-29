@@ -55,13 +55,66 @@ def fig_cs(table: str, groups: list[str], title: str, subtitle: str, out: str):
     plt.close(fig)
 
 
+def fig_cs_two_panel(out: str = "fig1_codeswitching_distress_vs_other.png"):
+    """Main figure: distress (loneliness or other distress) vs other posts, primary LLM labeller,
+    left = all text posts (weighted to the corpus), right = posts that use distress vocabulary."""
+    p = TABLES / "B_cs_by_llm_label.csv"
+    if not p.exists():
+        return
+    df = pd.read_csv(p)
+    df = df[(df["labeller"] == "primary") & df["group"].isin(["distress", "neither"])]
+    metrics = ["mixed_any", "mixed_2tok", "has_ar", "has_az"]
+    pops = ["all text posts", "posts with distress vocabulary"]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), dpi=200, sharey=True)
+    cols = {"distress": C1, "neither": NEUTRAL}
+    names = {"distress": "Loneliness or other distress", "neither": "Neither"}
+    handles = []
+    for ax, pop in zip(axes, pops):
+        d0 = df[df["population"] == pop]
+        ns = {}
+        for gi, g in enumerate(["distress", "neither"]):
+            d = d0[d0["group"] == g].set_index("metric").reindex(metrics)
+            ns[g] = int(d["n"].iloc[0])
+            y = np.arange(len(metrics)) + (-0.13 if gi == 0 else 0.13)
+            h = ax.errorbar(d["mean"] * 100, y, xerr=[(d["mean"] - d["ci_low"]) * 100, (d["ci_high"] - d["mean"]) * 100],
+                            fmt="o", ms=6.5, color=cols[g], elinewidth=1.8, capsize=0, mec="white", mew=1.2,
+                            label=names[g])
+            if ax is axes[0]:
+                handles.append(h)
+            if g == "distress":
+                for yi, (m, row) in zip(np.arange(len(metrics)), d.iterrows()):
+                    if pd.notna(row.get("diff_vs_ref")):
+                        ax.text(1.02, yi, f"{row['diff_vs_ref'] * 100:+.0f} pts\n[{row['diff_ci_low'] * 100:+.0f}, {row['diff_ci_high'] * 100:+.0f}]",
+                                transform=ax.get_yaxis_transform(), fontsize=7.2, color=TEXT2, va="center", ha="left",
+                                clip_on=False)
+        ax.set_yticks(np.arange(len(metrics)), [METRIC_NAMES[m] for m in metrics], color=TEXT, fontsize=8.5)
+        ax.set_xlim(0, 100)
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+        _style(ax)
+        ax.set_title(f"{pop.capitalize()}  (n = {ns['distress']:,} distress, {ns['neither']:,} neither)",
+                     loc="left", fontsize=9, color=TEXT)
+    axes[0].invert_yaxis()
+    fig.suptitle("Do posts expressing loneliness or distress mix languages more?", x=0.01, ha="left",
+                 fontsize=11.5, color=TEXT, fontweight="bold")
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.01, 0.93), ncol=2, frameon=False,
+               fontsize=8, labelcolor=TEXT)
+    fig.text(0.01, 0.005, "LLM-assisted labels (not yet validated against manual labels); estimates weighted to the "
+             "corpus; 95% stratified-bootstrap CIs. Grey text: difference vs 'Neither' in percentage points.",
+             fontsize=7.2, color=TEXT2)
+    fig.tight_layout(rect=(0, 0.03, 1, 0.9))
+    fig.subplots_adjust(wspace=0.32, right=0.92)
+    fig.savefig(FIGURES / out, facecolor="white")
+    plt.close(fig)
+
+
 def fig_model_gap():
     p = TABLES / "model_gap_metrics.csv"
     if not p.exists():
         return
     m = pd.read_csv(p)
     refs = list(dict.fromkeys(m["reference"]))
-    ref = next((r for r in refs if r.startswith("gold")), refs[0])
+    ref = next((r for r in refs if r == "gold (manual), unweighted"),
+               next((r for r in refs if r == "silver (LLM-assisted), unweighted"), refs[0]))
     m = m[m["reference"] == ref]
     systems = [("EN", "English emotion model", C1), ("AR", "Arabic sentiment model", C2), ("ROUTED", "Routed by script", C3)]
     groups = ["English", "Arabic", "Mixed/Arabizi"]
@@ -135,7 +188,8 @@ def fig_themes():
     if t.empty:
         return
     fig, ax = plt.subplots(figsize=(7.2, 0.32 * len(t) + 1.4), dpi=200)
-    ax.barh(t["theme"].str.replace("_", " "), t["share"] * 100, color=C1, height=0.55)
+    from .report import THEME_NAMES
+    ax.barh(t["theme"].map(lambda x: THEME_NAMES.get(x, x.replace("_", " "))), t["share"] * 100, color=C1, height=0.55)
     ax.errorbar(t["share"] * 100, np.arange(len(t)), xerr=[(t["share"] - t["ci_low"]) * 100, (t["ci_high"] - t["share"]) * 100],
                 fmt="none", ecolor=TEXT2, elinewidth=1)
     _style(ax)
@@ -150,11 +204,7 @@ def fig_themes():
 
 
 def main():
-    if (TABLES / "B_cs_by_llm_label.csv").exists():
-        fig_cs("B_cs_by_llm_label.csv", ["loneliness", "other_distress", "neither"],
-               "Code-switching in loneliness / distress posts vs other posts",
-               "r/Egypt text posts; LLM-assisted labels on a stratified sample, weighted to the corpus",
-               "fig1_codeswitching_by_label.png")
+    fig_cs_two_panel()
     fig_cs("A_cs_by_lexicon_group.csv", ["loneliness_lexicon", "distress_lexicon", "other"],
            "Code-switching by lexicon group (all text posts)",
            "Groups defined by the trilingual lexicon only; author-cluster bootstrap 95% CIs",
