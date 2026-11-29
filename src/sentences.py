@@ -152,6 +152,27 @@ def analyse(B: int = 5000, seed: int = 0):
         pb.append(pf[-1] - po[-1])
     pb, pf, po = np.asarray(pb), np.asarray(pf), np.asarray(po)
     tok = d.groupby("emo")["n_tok"].mean()
+
+    # Length control: linear probability model with post fixed effects (within-post demeaning),
+    # ar ~ feeling + log(sentence length), bootstrap over posts.
+    def fe_coef(dd: pd.DataFrame) -> float:
+        x = dd[["ar", "emo_f", "loglen", "sample_id"]].copy()
+        for col in ["ar", "emo_f", "loglen"]:
+            x[col] = x[col] - x.groupby("sample_id")[col].transform("mean")
+        X = x[["emo_f", "loglen"]].to_numpy()
+        beta, *_ = np.linalg.lstsq(X, x["ar"].to_numpy(), rcond=None)
+        return float(beta[0])
+
+    di = di.assign(emo_f=di["emo"].astype(float), loglen=np.log(di["n_tok"]))
+    fe_point = fe_coef(di)
+    groups = {k: g for k, g in di.groupby("sample_id")}
+    keys = np.array(list(groups))
+    fe_boot = []
+    for _ in range(1000):
+        pick = rng.choice(keys, keys.size)
+        bd = pd.concat([groups[k].assign(sample_id=i) for i, k in enumerate(pick)])
+        fe_boot.append(fe_coef(bd))
+    fe_boot = np.asarray(fe_boot)
     out = dict(
         model=PRIMARY_MODEL, note="LLM-assisted sentence judgements; script from the token tagger",
         n_posts=int(d["sample_id"].nunique()), n_sentences=int(len(d)),
@@ -164,6 +185,9 @@ def analyse(B: int = 5000, seed: int = 0):
         within_post_diff=dict(estimate=float(diffs.mean()), ci95=[float(np.quantile(boot, .025)), float(np.quantile(boot, .975))],
                               share_posts_positive=float((diffs > 0).mean()), share_posts_negative=float((diffs < 0).mean())),
         mean_tokens=dict(feeling=float(tok.get(True, np.nan)), other=float(tok.get(False, np.nan))),
+        within_post_length_adjusted=dict(
+            model="linear probability, post fixed effects, + log sentence length; informative posts",
+            estimate=fe_point, ci95=[float(np.quantile(fe_boot, .025)), float(np.quantile(fe_boot, .975))]),
     )
     (TABLES / "E_sentence_script_choice.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     print(json.dumps(out, indent=2))

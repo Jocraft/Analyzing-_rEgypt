@@ -1,0 +1,46 @@
+{
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "note": "LLM-assisted sentence judgements; script from the token tagger",
+  "n_posts": 112,
+  "n_sentences": 1036,
+  "n_feeling_sentences": 300,
+  "n_informative_posts": 94,
+  "pooled_share_arabic": {
+    "feeling": 0.7,
+    "other": 0.6127717391304348,
+    "feeling_ci95": [
+      0.6007541946967515,
+      0.7780845331139449
+    ],
+    "other_ci95": [
+      0.5242526455026455,
+      0.6910939129301356
+    ],
+    "diff": 0.08722826086956514,
+    "ci95": [
+      0.008758105227481544,
+      0.16469705480713415
+    ]
+  },
+  "within_post_diff": {
+    "estimate": 0.11007665945622927,
+    "ci95": [
+      0.02157371161854562,
+      0.19947057498635126
+    ],
+    "share_posts_positive": 0.6382978723404256,
+    "share_posts_negative": 0.3617021276595745
+  },
+  "mean_tokens": {
+    "feeling": 28.123333333333335,
+    "other": 19.779891304347824
+  },
+  "within_post_length_adjusted": {
+    "model": "linear probability, post fixed effects, + log sentence length; informative posts",
+    "estimate": 0.0004934842887199901,
+    "ci95": [
+      -0.05856992243886028,
+      0.05266654322067399
+    ]
+  }
+}

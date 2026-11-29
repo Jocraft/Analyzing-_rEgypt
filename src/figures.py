@@ -257,7 +257,7 @@ def fig_sentences():
     pooled, w = e["pooled_share_arabic"], e["within_post_diff"]
     rows = [("Sentences expressing the\nauthor's own feelings", pooled["feeling"], pooled["feeling_ci95"], C1),
             ("Other sentences in\nthe same posts", pooled["other"], pooled["other_ci95"], NEUTRAL)]
-    fig, ax = plt.subplots(figsize=(7.6, 2.6), dpi=200)
+    fig, ax = plt.subplots(figsize=(8.2, 3.0), dpi=200)
     for i, (lab, v, (lo, hi), col) in enumerate(rows):
         ax.errorbar(v * 100, i, xerr=[[(v - lo) * 100], [(hi - v) * 100]], fmt="o", ms=8, color=col,
                     elinewidth=2, capsize=0, mec="white", mew=1.2)
@@ -268,11 +268,16 @@ def fig_sentences():
     ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
     _style(ax)
     ax.set_xlabel("% of sentences written in Arabic script (95% CI, bootstrap over posts)", fontsize=8.5, color=TEXT2)
-    fig.suptitle("Within mixed-script distress posts, which sentences are in Arabic script?", x=0.01, ha="left",
-                 fontsize=11, color=TEXT, fontweight="bold")
-    ax.set_title(f"{e['n_posts']} posts, {e['n_sentences']:,} sentences; within-post difference "
-                 f"{w['estimate'] * 100:+.0f} points [{w['ci95'][0] * 100:+.0f}, {w['ci95'][1] * 100:+.0f}]. "
-                 "Feeling judgements are LLM-assisted.", loc="left", fontsize=7.8, color=TEXT2)
+    la = e.get("within_post_length_adjusted", {})
+    gone = bool(la) and la["ci95"][0] <= 0 <= la["ci95"][1]
+    fig.suptitle("Feeling sentences look more Arabic, but the gap disappears with sentence length held fixed" if gone
+                 else "Within mixed-script distress posts, which sentences are in Arabic script?",
+                 x=0.01, ha="left", fontsize=10.5, color=TEXT, fontweight="bold")
+    adj_txt = (f"\nHolding sentence length fixed (post fixed effects): {la['estimate'] * 100:+.0f} points "
+               f"[{la['ci95'][0] * 100:+.0f}, {la['ci95'][1] * 100:+.0f}]." if la else "")
+    ax.set_title(f"{e['n_posts']} distress posts, {e['n_sentences']:,} sentences. Raw within-post difference "
+                 f"{w['estimate'] * 100:+.0f} points [{w['ci95'][0] * 100:+.0f}, {w['ci95'][1] * 100:+.0f}]."
+                 f"{adj_txt} Feeling judgements are LLM-assisted.", loc="left", fontsize=7.4, color=TEXT2)
     fig.tight_layout()
     fig.savefig(FIGURES / "fig5_sentence_script_choice.png", facecolor="white")
     plt.close(fig)

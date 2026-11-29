@@ -77,8 +77,8 @@ def _robustness_block() -> str:
         a = adj.set_index(["group", "metric"])
         o1, o2 = a.loc[("distress", "mixed_any")], a.loc[("distress", "has_ar")]
         out.append(f"- *Length and year fixed effects* (`B_cs_adjusted_odds_ratios.csv`): odds ratio "
-                   f"{o1['odds_ratio']:.1f} {ci(o1['ci_low'], o1['ci_high'], scale=1)} for mixing, "
-                   f"{o2['odds_ratio']:.1f} {ci(o2['ci_low'], o2['ci_high'], scale=1)} for Arabic script.\n")
+                   f"{o1['odds_ratio']:.2f} {ci(o1['ci_low'], o1['ci_high'], scale=1)} for mixing, "
+                   f"{o2['odds_ratio']:.2f} {ci(o2['ci_low'], o2['ci_high'], scale=1)} for Arabic script.\n")
     con = _read("B_robust_consensus.csv")
     if con is not None:
         c = con[con["group"] == "distress"].set_index("metric")
@@ -104,6 +104,13 @@ def _robustness_block() -> str:
             + ("So personal posts in general lean toward Arabic script, and distress posts lean further. "
                if excl0(q.loc['has_ar', 'diff_ci_low'], q.loc['has_ar', 'diff_ci_high']) and q.loc['has_ar', 'diff_vs_ref'] > 0
                and excl0(p.loc['has_ar', 'diff_ci_low'], p.loc['has_ar', 'diff_ci_high']) else "")
+            + ("Personal posts without distress are not clearly more Arabic than impersonal ones, so the Arabic-script "
+               "signal is about distress, not about writing about one's own life. "
+               if not excl0(q.loc['has_ar', 'diff_ci_low'], q.loc['has_ar', 'diff_ci_high'])
+               and excl0(p.loc['has_ar', 'diff_ci_low'], p.loc['has_ar', 'diff_ci_high']) else "")
+            + (f"The stricter prompt moved a similar share of first-prompt distress posts to \"neither\" in every language "
+               f"group ({', '.join(f'{g} {pct(x)}' for g, x in v2m['v1_distress_relabelled_neither_by_language'].items())}), "
+               f"so it gives no sign that the first prompt was especially liberal with Arabic-script posts. ")
             + ("The Arabic-script gap does not survive this control. "
                if not excl0(p.loc['has_ar', 'diff_ci_low'], p.loc['has_ar', 'diff_ci_high']) else "") + "\n")
     return "".join(out) if len(out) > 1 else ""
@@ -126,11 +133,29 @@ def _sentence_block() -> str:
         f"with both kinds of sentence), the share in Arabic script is {pts(w['estimate'])} {ci(*w['ci95'])} higher for "
         f"feeling sentences; it is higher in {pct(w['share_posts_positive'])} of posts and lower in "
         f"{pct(w['share_posts_negative'])}. "
-        + ("Within the same person and post, feelings are more often put in Arabic script: the clearest evidence here "
-           "for script choice in emotional disclosure. " if sig and w["estimate"] > 0 else
-           "Within posts there is no clear evidence that feelings are moved into Arabic script. " if not sig else
-           "Within posts, feelings are put in Latin script more often. ")
+        + _length_adjusted_txt(e, sig, w)
         + "The feeling judgement is LLM-assisted; it was instructed to ignore the script.\n")
+
+
+def _length_adjusted_txt(e, sig, w) -> str:
+    la = e.get("within_post_length_adjusted")
+    mt = e.get("mean_tokens", {})
+    if la is None:
+        return ("Within the same person and post, feelings are more often put in Arabic script. " if sig and w["estimate"] > 0
+                else "Within posts there is no clear evidence that feelings are moved into Arabic script. ")
+    la_sig = excl0(*la["ci95"])
+    if sig and not la_sig:
+        return (f"**But this difference disappears once sentence length is held fixed** (post fixed effects + log length: "
+                f"{pts(la['estimate'])} {ci(*la['ci95'])}): feeling sentences are longer ({mt.get('feeling', 0):.0f} vs "
+                f"{mt.get('other', 0):.0f} words on average) and Arabic-script segments are longer too, plausibly because "
+                f"Arabic posts use fewer sentence-ending marks, so a longer segment is both more likely to be Arabic and more "
+                f"likely to contain a feeling. So there is **no within-post evidence** that people move feelings into Arabic "
+                f"script; the post-level association above stands on its own. ")
+    if la_sig and la["estimate"] > 0:
+        return (f"The difference holds with sentence length held fixed ({pts(la['estimate'])} {ci(*la['ci95'])}): within the "
+                f"same person and post, feelings are more often put in Arabic script. ")
+    return (f"With sentence length held fixed the difference is {pts(la['estimate'])} {ci(*la['ci95'])}: no clear "
+            f"within-post evidence that feelings are moved into Arabic script. ")
 
 
 def _community_block() -> str:
@@ -167,12 +192,11 @@ def _mg_summary(mg: pd.DataFrame) -> str:
     rec = {g: m[(g, "ROUTED_recall")] for g in ["English", "Arabic", "Mixed/Arabizi"]}
     worst = min(auc, key=auc.get)
     lab = "manual" if ref.startswith("gold") else "LLM-assisted"
-    return (f"Off-the-shelf English and Arabic classifiers, routed by script, did not miss more distress in mixed posts "
-            f"(recall {rec['Mixed/Arabizi']:.2f} vs {rec['English']:.2f} English and {rec['Arabic']:.2f} Arabic, {lab} labels); "
-            f"by threshold-free AUC the weakest group was {worst} posts ({auc[worst]:.2f}). "
-            if rec["Mixed/Arabizi"] >= min(rec["English"], rec["Arabic"]) else
-            f"Off-the-shelf English and Arabic classifiers, routed by script, recalled less distress in mixed posts "
-            f"({rec['Mixed/Arabizi']:.2f} vs {rec['English']:.2f} English, {rec['Arabic']:.2f} Arabic; {lab} labels). ")
+    return (f"Off-the-shelf English and Arabic classifiers, routed by script ({lab} labels), recalled distress in mixed "
+            f"posts at {rec['Mixed/Arabizi']:.2f}, between English ({rec['English']:.2f}) and Arabic ({rec['Arabic']:.2f}, "
+            f"inflated by an Arabic model that flags most posts); by threshold-free AUC, mixed posts "
+            f"({auc['Mixed/Arabizi']:.2f}) were not harder than English ones ({auc['English']:.2f}) and the weakest group was "
+            f"{worst} ({auc[worst]:.2f}). ")
 
 
 def build():
@@ -228,7 +252,8 @@ def build():
     lD = lambda m: cs_row(cs, "primary", "all text posts", "loneliness", m)
     or_ar_o, or_ar_l = adjr.loc[("other_distress", "has_ar")], adjr.loc[("loneliness", "has_ar")]
     e = _read("E_sentence_script_choice.json")
-    e_sig = e is not None and excl0(*e["within_post_diff"]["ci95"]) and e["within_post_diff"]["estimate"] > 0
+    _wl = (e or {}).get("within_post_length_adjusted")
+    e_sig = _wl is not None and excl0(*_wl["ci95"]) and _wl["estimate"] > 0   # length-adjusted is the primary estimate
     mix_clause = (f", and they also mixed languages more often ({pct(mix['mean'])} vs {pct(mixN['mean'])}; odds ratio "
                   f"{orx(or_mix)})" if or_sig(or_mix) and or_mix["odds_ratio"] > 1 else
                   f"; the raw difference in mixing languages ({pct(mix['mean'])} vs {pct(mixN['mean'])}) did not survive "
@@ -247,7 +272,7 @@ def build():
         s2 = (f"Arabic script appeared in {pct(lD('has_ar')['mean'])} of loneliness posts and {pct(oD('has_ar')['mean'])} "
               f"of other distress posts (odds ratios {orx(or_ar_l)} and {orx(or_ar_o)})")
     if e_sig:
-        w = e["within_post_diff"]
+        w = _wl
         s2 += (f"; and within the same post, sentences expressing the author's feelings were {pts(w['estimate'])} "
                f"{ci(*w['ci95'])} more likely to be written in Arabic script than the post's other sentences.")
     else:
@@ -258,9 +283,16 @@ def build():
               f"(Cohen's kappa = {kg['kappa']:.2f}, 95% CI {ci(kg['ci_low'], kg['ci_high'], scale=1)}); "
               f"see the README for the gold-label estimates and limitations.")
     else:
-        s3 = (f"These labels are LLM-assisted (two different LLMs agree at Cohen's kappa = {k3.get('kappa', float('nan')):.2f}) and a "
-              f"spot check suggests the LLM may be more liberal with Arabic-script posts, so the finding is preliminary "
-              f"until it is checked against 200 manual labels.")
+        rv2 = _read("B_robust_v2.csv")
+        held = False
+        if rv2 is not None:
+            pp = rv2[(rv2["population"] == "personal posts only, strict labels (v2)") & (rv2["group"] == "distress")
+                     & (rv2["metric"] == "has_ar")]
+            held = len(pp) and excl0(pp["diff_ci_low"].iloc[0], pp["diff_ci_high"].iloc[0]) and pp["diff_vs_ref"].iloc[0] > 0
+        s3 = (f"These labels are LLM-assisted (two different LLMs agree at Cohen's kappa = {k3.get('kappa', float('nan')):.2f})"
+              + ("; the Arabic-script result holds with the second LLM, with a stricter labelling prompt and among "
+                 "personal posts only, but it remains preliminary until checked against 200 manual labels."
+                 if held else ", so the finding is preliminary until it is checked against 200 manual labels."))
     headline = ("# Headline\n\n" + " ".join([s1, s2, s3]) + "\n\n"
                 f"<sub>Generated by `src/report.py` from `results/tables/B_cs_by_llm_label.csv`"
                 f"{', `C_gold_agreement.json`' if gold_ok else ', `B_meta.json`'}. "
@@ -350,7 +382,8 @@ def build():
         f"{ci_pct(pv.loc[('All', 'other_distress'), 'ci_low'], pv.loc[('All', 'other_distress'), 'ci_high'])} of text posts. "
         f"Other distress is labelled far more often in Arabic-script posts "
         f"({pct(pv.loc[('Arabic', 'other_distress'), 'share'])}) than in English posts ({pct(pv.loc[('English', 'other_distress'), 'share'])}); "
-        f"given the spot check, part of this gap may be LLM behaviour rather than the posts.\n")
+        f"the spot check raised the possibility that part of this gap is LLM behaviour; the stricter-prompt check in Section 3 "
+        f"gives no sign of that, but only the manual labels can settle it.\n")
     if gold_ok:
         kg, kb = gold["kappa_3class"], gold["kappa_binary_distress"]
         R.append(
@@ -434,8 +467,8 @@ def build():
             f", out of {int(t['n_posts'].iloc[0])} loneliness posts. Friendship / social life dominates almost by "
             f"definition; the next most frequent contexts are "
             + " and ".join(THEME_NAMES.get(x, x) for x in t["theme"].iloc[1:3]) +
-            ", with wide intervals. Marriage pressure, often assumed to be central, was rarely tagged "
-            f"({pct(t.set_index('theme')['share'].get('marriage_pressure', 0))}).\n")
+            ", with wide intervals. Marriage pressure, often assumed to be central, was tagged in "
+            f"{pct(t.set_index('theme')['share'].get('marriage_pressure', 0))} of loneliness posts.\n")
 
     R.append(_community_block())
     R.append("\n### 6. Change over time\n")
@@ -500,11 +533,20 @@ def build():
         R.append(f"\nDistress posts per group: English {npos['English']}, Arabic {npos['Arabic']}, "
                  f"Mixed/Arabizi {npos['Mixed/Arabizi']}. ")
         tt = mgt[(mgt["reference"] == ref) & (mgt["system"] == "ROUTED")]
-        supported = any(r.ci_high < 0 for r in tt.itertuples())
+        lower = [r for r in tt.itertuples() if r.ci_high < 0]
+        higher = [r for r in tt.itertuples() if r.ci_low > 0]
+        if len(lower) == len(tt) and len(tt):
+            verdict = "supported: recall is lower on mixed posts than on both monolingual groups."
+        elif lower and higher:
+            verdict = ("not consistently supported: recall on mixed posts is lower than on "
+                       + " and ".join(r.comparison.replace("Mixed/Arabizi minus ", "") for r in lower)
+                       + " posts but higher than on "
+                       + " and ".join(r.comparison.replace("Mixed/Arabizi minus ", "") for r in higher) + " posts.")
+        else:
+            verdict = "not supported."
         R.append("Routed system, recall on Mixed/Arabizi minus monolingual: " + "; ".join(
             f"{r.comparison.replace('Mixed/Arabizi minus ', 'vs ')} {pts(r.recall_diff)} {ci(r.ci_low, r.ci_high)}"
-            for r in tt.itertuples()) + ". **The hypothesis (lower recall on mixed text) is "
-            + ("supported for this comparison.**" if supported else "not supported.**") + " ")
+            for r in tt.itertuples()) + f". **The hypothesis (lower recall on mixed text) is {verdict}** ")
         auc = {g: m.loc[(g, "ROUTED_auc"), "estimate"] for g in ["English", "Arabic", "Mixed/Arabizi"]}
         fpr_ar = m.loc[("Arabic", "AR_fpr"), "estimate"]
         worst = min(auc, key=auc.get)

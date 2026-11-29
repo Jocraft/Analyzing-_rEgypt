@@ -1,0 +1,28 @@
+{
+  "n": 1500,
+  "v2_label_counts": {
+    "neither": 984,
+    "other_distress": 343,
+    "loneliness": 173
+  },
+  "share_personal": 0.6566666666666666,
+  "kappa_v1_v2_binary": {
+    "kappa": 0.7939722156816577,
+    "ci_low": 0.7628954368230318,
+    "ci_high": 0.8230091249777938,
+    "n": 1500,
+    "raw_agreement": 0.902
+  },
+  "kappa_v1_v2_3class": {
+    "kappa": 0.7783566045216894,
+    "ci_low": 0.7486136582501327,
+    "ci_high": 0.80638479453838,
+    "n": 1500,
+    "raw_agreement": 0.88
+  },
+  "v1_distress_relabelled_neither_by_language": {
+    "Arabic": 0.2226027397260274,
+    "English": 0.1859504132231405,
+    "Mixed/Arabizi": 0.2222222222222222
+  }
+}

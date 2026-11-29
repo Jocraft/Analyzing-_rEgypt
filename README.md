@@ -13,7 +13,7 @@ English, Arabic script and Franco-Arabic (Arabizi).*
 ## Summary
 
 <!-- SUMMARY:START -->
-Using 142,253 r/Egypt submissions (2008-2023), of which 30,663 are text posts with enough text to analyse, I built a transparent token-level tagger for English, Arabic script and Franco-Arabic (Arabizi), a trilingual loneliness/distress lexicon, and LLM-assisted labels for a stratified sample of 3,615 posts. Weighted to the corpus, about 2.4% of text posts express loneliness and 7.7% other emotional distress (LLM-assisted). These posts contained Arabic script far more often than other posts (64% vs 31%; odds ratio 2.05 [1.43, 2.99] after adjusting for post length and year); the raw difference in mixing languages (29% vs 19%) did not survive that adjustment (odds ratio 1.29 [0.97, 1.81]), and Franco-Arabic (Arabizi) showed no clear difference. The Arabic-script gap came from distress such as depression, anxiety or hopelessness (70% vs 31%), not from loneliness, whose posts did not differ from other posts once length and year were accounted for (odds ratio 0.79 [0.45, 1.57]). Arabizi is rare everywhere (~0.25% of tokens). Off-the-shelf English and Arabic classifiers, routed by script, did not miss more distress in mixed posts (recall 0.85 vs 0.61 English and 0.95 Arabic, LLM-assisted labels); by threshold-free AUC the weakest group was Arabic posts (0.57). Still pending, and marked as such: agreement with 200 manual labels (everything that depends on them is recomputed automatically once they exist).
+Using 142,253 r/Egypt submissions (2008-2023), of which 30,663 are text posts with enough text to analyse, I built a transparent token-level tagger for English, Arabic script and Franco-Arabic (Arabizi), a trilingual loneliness/distress lexicon, and LLM-assisted labels for a stratified sample of 3,615 posts. Weighted to the corpus, about 2.4% of text posts express loneliness and 7.7% other emotional distress (LLM-assisted). These posts contained Arabic script far more often than other posts (64% vs 31%; odds ratio 2.05 [1.43, 2.99] after adjusting for post length and year); the raw difference in mixing languages (29% vs 19%) did not survive that adjustment (odds ratio 1.29 [0.97, 1.81]), and Franco-Arabic (Arabizi) showed no clear difference. The Arabic-script gap came from distress such as depression, anxiety or hopelessness (70% vs 31%), not from loneliness, whose posts did not differ from other posts once length and year were accounted for (odds ratio 0.79 [0.45, 1.57]). Arabizi is rare everywhere (~0.25% of tokens). Off-the-shelf English and Arabic classifiers, routed by script (LLM-assisted labels), recalled distress in mixed posts at 0.85, between English (0.61) and Arabic (0.95, inflated by an Arabic model that flags most posts); by threshold-free AUC, mixed posts (0.78) were not harder than English ones (0.77) and the weakest group was Arabic (0.57). Still pending, and marked as such: agreement with 200 manual labels (everything that depends on them is recomputed automatically once they exist).
 <!-- SUMMARY:END -->
 
 ## Research question
@@ -22,10 +22,13 @@ Using 142,253 r/Egypt submissions (2008-2023), of which 30,663 are text posts wi
 2. Do loneliness/distress posts code-switch (English / Arabic script / Arabizi) more or less than other posts?
 3. Do off-the-shelf English-only or Arabic-only classifiers miss distress more often when the text is mixed?
 
-What the data suggests changing (see *Next steps*): on this English-majority forum, the informative variable is not
-switching frequency but **which script a person chooses for emotional disclosure**, so Q2 is better asked as
-*"When Egyptians write about their own distress in an English-dominant space, do they move toward Arabic, and in which
-script?"* Arabizi turned out to be rare (well under 1% of tokens), which limits what this corpus can say about it.
+What the data suggests changing: on this English-majority forum the informative variable is not switching
+frequency but **which script a post is written in**, and the signal belongs to distress such as depression, anxiety
+or hopelessness rather than to loneliness. Q2 is better asked as *"When Egyptians write about their own distress in
+an English-dominant space, do they move toward Arabic script, and does loneliness behave differently from other
+distress?"* Two things limit what this corpus can answer: Arabizi is rare (well under 1% of tokens), and the
+subreddit itself shifted from English toward Arabic script over 2019-2023, so time has to be controlled in every
+comparison.
 
 ## Data and method
 
@@ -91,7 +94,7 @@ the tables in [`results/tables/`](results/tables/); file names are given in brac
   The English core loneliness patterns were mostly right (58% of sampled hits labelled loneliness) but the Arabic-script ones were not (20%): the pattern for وحيد (lonely) also matched الوحيد ("the only"). It was fixed afterwards (v2, used for the corpus-level tables) but the sample keeps the strata it was drawn with; the sampling weights keep the estimates unbiased, the bug only costs precision.
 - **Sample** (`sample_design.csv`): wave 1 = 1,500 posts; wave 2 added 2,115 (every post in the lexicon-hit strata except the largest two, and more posts without lexicon hits), 3,615 in total; the largest sampling weight fell from 172 to 24.
 - **LLM-assisted labels** (`B_meta.json`): 3,615 posts labelled by `nvidia/nemotron-3-ultra-550b-a55b` (temperature 0, batches of 8). A second, smaller LLM (`nvidia/nemotron-3.5-lightning-30b-a3b`) labelled the wave-1 posts: agreement kappa = 0.60 [0.56, 0.63] (3 classes), lowest on Arabic-script posts (kappa = 0.53) and highest on English (0.63). The second model labels more posts as distress. A spot check of Arabic-script posts that matched no lexicon pattern but were labelled distress found clear cases (hopelessness, exam failure, abuse) but also general complaints about the country, which the schema says should be "neither".
-- **Weighted prevalence** (`B_label_prevalence_by_language.csv`): loneliness 2.4% [1.9%, 3.0%], other distress 7.7% [6.7%, 8.7%] of text posts. Other distress is labelled far more often in Arabic-script posts (20%) than in English posts (4%); given the spot check, part of this gap may be LLM behaviour rather than the posts.
+- **Weighted prevalence** (`B_label_prevalence_by_language.csv`): loneliness 2.4% [1.9%, 3.0%], other distress 7.7% [6.7%, 8.7%] of text posts. Other distress is labelled far more often in Arabic-script posts (20%) than in English posts (4%); the spot check raised the possibility that part of this gap is LLM behaviour; the stricter-prompt check in Section 3 gives no sign of that, but only the manual labels can settle it.
 - **Manual (gold) labels: pending.** 200 posts (nested in the LLM sample) are ready to label; see *Reproduce*. Agreement with the LLM (Cohen's kappa, overall and per language group) is computed automatically once they exist.
 
 ### 3. Do loneliness / distress posts code-switch more?
@@ -119,13 +122,21 @@ All text posts, primary LLM labels, weighted to the corpus (n = 1125 distress an
 **Reading:** on an English-majority subreddit, people describing their own distress more often write at least part of it in Arabic script; the raw gap holds under both LLM labellers and in the topic-matched comparison. Most of the extra "mixing" is exactly that: Arabic sentences or phrases inside otherwise English posts, and Arabic-script posts (of the distress posts that mix languages, 77% include Arabic script vs 69% of other mixing posts; Arabizi: 32% vs 35%, `B_mixed_composition.csv`), while Franco-Arabic shows no clear difference. Mixing as such does not differ once post length and year are held fixed, so the robust signal is the **choice of Arabic script**, not switching frequency. The Arabic-script signal belongs to depression/anxiety/hopelessness-type distress; loneliness posts are linguistically like other posts after adjustment, which suggests that on this forum loneliness is written about in the forum's default language rather than "switched into". Because the labels are LLM-assisted and the LLMs may treat Arabic-script posts differently, this is the result the manual labels need to confirm.
 
 **Robustness checks** (none uses the manual labels yet):
-- *Length and year fixed effects* (`B_cs_adjusted_odds_ratios.csv`): odds ratio 1.3 [0.97, 1.81] for mixing, 2.0 [1.43, 2.99] for Arabic script.
+- *Length and year fixed effects* (`B_cs_adjusted_odds_ratios.csv`): odds ratio 1.29 [0.97, 1.81] for mixing, 2.05 [1.43, 2.99] for Arabic script.
 - *Only posts on which both LLMs agree* (`B_robust_consensus.csv`, 1,227 of 1,500 wave-1 posts): mixing +23 points [+8, +38], Arabic script +48 points [+34, +58].
+- *Stricter labels* (`B_robust_v2.csv`; a second prompt that counts complaints about the country or economy as "neither" unless the author describes their own emotional state; agreement with the first prompt kappa = 0.79): mixing +10 points [+2, +19], Arabic script +37 points [+28, +45].
+- *Personal posts only*: the same prompt flags whether a post is about the author's own life (66% of posts are). Among personal posts, distress posts vs other personal posts: mixing +8 points [-2, +17], Arabic script +32 points [+22, +40]. Among non-distress posts, personal vs impersonal: Arabic script +10 points [-1, +20]. Personal posts without distress are not clearly more Arabic than impersonal ones, so the Arabic-script signal is about distress, not about writing about one's own life. The stricter prompt moved a similar share of first-prompt distress posts to "neither" in every language group (Arabic 22%, English 19%, Mixed/Arabizi 22%), so it gives no sign that the first prompt was especially liberal with Arabic-script posts. 
+
+**Within a post: which sentences are written in Arabic script?**
+
+![Sentence-level script choice](results/figures/fig5_sentence_script_choice.png)
+
+(`E_sentence_script_choice.json`; 112 distress posts that contain both Arabic-script and Latin-script sentences, 1,036 sentences, 300 of them judged by the LLM to express the author's own feelings.) Pooled, 70% of feeling sentences vs 61% of other sentences are in Arabic script (+9 points [+1, +16]). Comparing sentences within the same post (94 posts with both kinds of sentence), the share in Arabic script is +11 points [+2, +20] higher for feeling sentences; it is higher in 64% of posts and lower in 36%. **But this difference disappears once sentence length is held fixed** (post fixed effects + log length: +0 points [-6, +5]): feeling sentences are longer (28 vs 20 words on average) and Arabic-script segments are longer too, plausibly because Arabic posts use fewer sentence-ending marks, so a longer segment is both more likely to be Arabic and more likely to contain a feeling. So there is **no within-post evidence** that people move feelings into Arabic script; the post-level association above stands on its own. The feeling judgement is LLM-assisted; it was instructed to ignore the script.
 
 ### 4. What loneliness posts are about
 ![Themes](results/figures/fig4_loneliness_themes.png)
 
-LLM-assisted theme tags (`B_themes.csv`; unvalidated, several per post, weighted share with the number of tagged posts): friendship / social life 94% (n=339), romantic relationship 30% (n=81), living abroad / migration 21% (n=78), family 18% (n=82), mental-health treatment 16% (n=90), study / university 15% (n=81), work / career 10% (n=51), out of 368 loneliness posts. Friendship / social life dominates almost by definition; the next most frequent contexts are romantic relationship and living abroad / migration, with wide intervals. Marriage pressure, often assumed to be central, was rarely tagged (8%).
+LLM-assisted theme tags (`B_themes.csv`; unvalidated, several per post, weighted share with the number of tagged posts): friendship / social life 94% (n=339), romantic relationship 30% (n=81), living abroad / migration 21% (n=78), family 18% (n=82), mental-health treatment 16% (n=90), study / university 15% (n=81), work / career 10% (n=51), out of 368 loneliness posts. Friendship / social life dominates almost by definition; the next most frequent contexts are romantic relationship and living abroad / migration, with wide intervals. Marriage pressure, often assumed to be central, was tagged in 8% of loneliness posts.
 
 ### 5. How the community responds
 Replies by other users (`D_community_response.csv`; the poster's own replies, bots and removed comments excluded; weighted). Distress posts received on average 21.0 replies vs 12.2 for other posts (+8.8 [+5.6, +12.1]), and 4.6% vs 10.1% received none (-5 points [-8, -2]): on this subreddit distress posts are answered more, not ignored. Replies to distress posts contain Arabic script more often (54% vs 27%). Much of this is repliers matching the post's language, but among posts that contain Arabic script, replies to distress posts are still more often in Arabic script (78% vs 70%, +9 points [+4, +13]); among posts without Arabic script there is no clear difference (+2 points [-1, +5]). Reply counts are as archived and include supportive and unsupportive replies alike.
@@ -151,13 +162,13 @@ Reference: silver (LLM-assisted), unweighted labels (`model_gap_metrics.csv`, `m
 | Routed by script | 0.61 [0.57, 0.66] | 0.95 [0.93, 0.96] | 0.85 [0.78, 0.91] | 0.77 [0.75, 0.80] | 0.57 [0.54, 0.60] | 0.78 [0.72, 0.82] |
 | Either model | 0.61 [0.57, 0.66] | 0.97 [0.95, 0.98] | 0.92 [0.86, 0.96] | 0.77 [0.75, 0.80] | 0.57 [0.54, 0.60] | 0.78 [0.72, 0.82] |
 
-Distress posts per group: English 445, Arabic 574, Mixed/Arabizi 106. Routed system, recall on Mixed/Arabizi minus monolingual: vs English +24 points [+15, +31]; vs Arabic -10 points [-17, -3]. **The hypothesis (lower recall on mixed text) is supported for this comparison.** Recall depends on each model's threshold (the Arabic sentiment model also flags 79% of non-distress Arabic-script posts as negative), so the fairer comparison is the threshold-free AUC of the routed system: English 0.77, Arabic 0.57, Mixed/Arabizi 0.78. The weakest group is **Arabic**, where off-the-shelf models are close to chance. Mixed posts here are mostly English with some Arabic script, which the English model can still read; genuinely Arabizi-heavy posts are too rare in this corpus to test separately. Caveat: these are LLM-assisted reference labels, which are themselves least reliable on Arabic-script posts; label noise alone lowers the measured AUC there, so the manual labels are needed before reading this as a model failure.
+Distress posts per group: English 445, Arabic 574, Mixed/Arabizi 106. Routed system, recall on Mixed/Arabizi minus monolingual: vs English +24 points [+15, +31]; vs Arabic -10 points [-17, -3]. **The hypothesis (lower recall on mixed text) is not consistently supported: recall on mixed posts is lower than on Arabic posts but higher than on English posts.** Recall depends on each model's threshold (the Arabic sentiment model also flags 79% of non-distress Arabic-script posts as negative), so the fairer comparison is the threshold-free AUC of the routed system: English 0.77, Arabic 0.57, Mixed/Arabizi 0.78. The weakest group is **Arabic**, where off-the-shelf models are close to chance. Mixed posts here are mostly English with some Arabic script, which the English model can still read; genuinely Arabizi-heavy posts are too rare in this corpus to test separately. Caveat: these are LLM-assisted reference labels, which are themselves least reliable on Arabic-script posts; label noise alone lowers the measured AUC there, so the manual labels are needed before reading this as a model failure.
 <!-- RESULTS:END -->
 
 ### Illustration (paraphrased composites, not real posts)
 
-- A student who moved to Cairo for university writes in English about weekends with no one to talk to, then
-  switches to Arabic script for the one sentence about their mother.
+- A student who moved to Cairo for university writes, in English, about weekends with no one to talk to and asks
+  whether anyone wants to meet up (loneliness, in the forum's default language).
 - A young professional writes an Arabic-script post about feeling *مخنوق* (suffocated) by work and family
   expectations, with English only for job titles.
 - A short Arabizi post asks whether anyone else feels *wa7eed* since their friends emigrated.
@@ -244,8 +255,10 @@ legacy/         the original course project (December 2024)
 
 - Finish the gold set and report LLM-vs-human agreement per language group; if the LLM is more liberal on Arabic
   posts, re-estimate with the human labels as the reference.
-- Validate the sentence-level feeling judgements by hand (a few hundred sentences, balanced by script), since they
-  carry the within-post result.
+- Revisit the within-post question with better segmentation (clause-level, script-aware), since segment length
+  explained the raw sentence-level difference.
+- Ask why loneliness differs from other distress: is loneliness written in the forum's default language because it
+  is addressed to strangers ("anyone want to talk?"), while despair is written for oneself?
 - Classify replies (supportive / dismissive / advice) to ask whether people writing in Arabic receive different
   support than people writing in English.
 - Test the same questions on a corpus where Arabizi is common (e.g. Egyptian Facebook comments).
