@@ -11,7 +11,7 @@ English, Arabic script and Franco-Arabic (Arabizi).*
 ## Summary
 
 <!-- SUMMARY:START -->
-Using 142,253 r/Egypt submissions (2008-2023), of which 30,663 are text posts with enough text to analyse, I built a transparent token-level tagger for English, Arabic script and Franco-Arabic (Arabizi), a trilingual loneliness/distress lexicon, and an LLM-assisted labelling of a stratified 1,500-post sample. Weighted to the corpus, about 2.7% of text posts express loneliness and 6.8% other emotional distress (LLM-assisted). Those posts mix languages more often than other posts (39% vs 18%), mainly because they more often contain Arabic script (70% vs 31%); Arabizi is rare everywhere (~0.25% of tokens) and does not distinguish them. Two steps are still pending and marked as such: agreement with 200 manual labels, and the test of whether off-the-shelf English/Arabic classifiers miss distress more often in mixed text.
+Using 142,253 r/Egypt submissions (2008-2023), of which 30,663 are text posts with enough text to analyse, I built a transparent token-level tagger for English, Arabic script and Franco-Arabic (Arabizi), a trilingual loneliness/distress lexicon, and an LLM-assisted labelling of a stratified 1,500-post sample. Weighted to the corpus, about 2.7% of text posts express loneliness and 6.8% other emotional distress (LLM-assisted). Those posts mix languages more often than other posts (39% vs 18%), mainly because they more often contain Arabic script (70% vs 31%); Arabizi is rare everywhere (~0.25% of tokens) and does not distinguish them. Off-the-shelf English and Arabic classifiers, routed by script, did not miss more distress in mixed posts (recall 0.88 vs 0.64 English and 0.94 Arabic, LLM-assisted labels); by threshold-free AUC the weakest group was Arabic posts (0.59). Still pending, and marked as such: agreement with 200 manual labels (everything that depends on them is recomputed automatically once they exist).
 <!-- SUMMARY:END -->
 
 ## Research question
@@ -110,7 +110,18 @@ LLM-assisted theme tags (`B_themes.csv`; unvalidated, several per post, weighted
 Lexicon-defined only (`A_yearly_shares.csv`): the share of text posts matching the core loneliness patterns rose from 0.4% in 2017 to 1.5% in 2023, and the distress patterns from 1.0% to 3.1%, with a dip in 2020 when COVID-era news posts swelled the denominator. I do not read this as a trend in wellbeing: the number of posts with recoverable text changes sharply between years (e.g. 4,511 in 2022 vs 11,038 in 2023) because of how the archive was collected, and the lexicon's precision was not validated per year.
 
 ### 6. Do off-the-shelf classifiers miss distress in mixed text?
-**Pending.** The code is ready (`src/model_gap.py`): an English emotion model (`j-hartmann/emotion-english-distilroberta-base`, distress = sadness or fear) and a dialectal-Arabic sentiment model (`CAMeL-Lab/bert-base-arabic-camelbert-da-sentiment`, distress = negative), alone, routed by script, and combined; recall, false-positive rate and AUC per language group with bootstrap CIs, on the manual labels (primary) and LLM labels. The models are scored on Colab (`notebooks/colab_model_scores.ipynb`) to avoid a 0.8 GB local download.
+![Model gap](results/figures/fig2_model_gap.png)
+
+Reference: silver (LLM-assisted), unweighted labels (`model_gap_metrics.csv`, `model_gap_tests.csv`).
+
+| System | Recall: English | Recall: Arabic | Recall: Mixed/Arabizi | AUC: English | AUC: Arabic | AUC: Mixed/Arabizi |
+|---|---|---|---|---|---|---|
+| English emotion model | 0.64 [0.57, 0.70] | 0.35 [0.30, 0.41] | 0.55 [0.46, 0.64] | 0.75 [0.72, 0.79] | 0.60 [0.55, 0.65] | 0.72 [0.66, 0.78] |
+| Arabic sentiment model | 0.00 [0.00, 0.00] | 0.94 [0.91, 0.96] | 0.72 [0.63, 0.81] | 0.52 [0.48, 0.57] | 0.59 [0.54, 0.64] | 0.69 [0.62, 0.76] |
+| Routed by script | 0.64 [0.57, 0.70] | 0.94 [0.91, 0.96] | 0.88 [0.81, 0.94] | 0.75 [0.72, 0.79] | 0.59 [0.54, 0.64] | 0.78 [0.73, 0.82] |
+| Either model | 0.64 [0.57, 0.70] | 0.96 [0.93, 0.98] | 0.93 [0.88, 0.97] | 0.75 [0.71, 0.79] | 0.59 [0.54, 0.64] | 0.76 [0.71, 0.82] |
+
+Distress posts per group: English 242, Arabic 292, Mixed/Arabizi 99. Routed system, recall on Mixed/Arabizi minus monolingual: vs English +24 points [+16, +33]; vs Arabic -6 points [-13, +0]. **The hypothesis (lower recall on mixed text) is not supported.** Recall depends on each model's threshold (the Arabic sentiment model also flags 80% of non-distress Arabic-script posts as negative), so the fairer comparison is the threshold-free AUC of the routed system: English 0.75, Arabic 0.59, Mixed/Arabizi 0.78. The weakest group is **Arabic**, where off-the-shelf models are close to chance. Mixed posts here are mostly English with some Arabic script, which the English model can still read; genuinely Arabizi-heavy posts are too rare in this corpus to test separately. Caveat: these are LLM-assisted reference labels, which are themselves least reliable on Arabic-script posts; label noise alone lowers the measured AUC there, so the manual labels are needed before reading this as a model failure.
 <!-- RESULTS:END -->
 
 ### Illustration (paraphrased composites, not real posts)

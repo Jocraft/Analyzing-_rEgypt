@@ -54,6 +54,21 @@ def cs_row(cs, labeller, pop, group, metric):
     return r.iloc[0] if len(r) else None
 
 
+def _mg_summary(mg: pd.DataFrame) -> str:
+    ref = "gold (manual), unweighted" if (mg["reference"] == "gold (manual), unweighted").any() else "silver (LLM-assisted), unweighted"
+    m = mg[mg["reference"] == ref].set_index(["lang_group", "metric"])["estimate"]
+    auc = {g: m[(g, "ROUTED_auc")] for g in ["English", "Arabic", "Mixed/Arabizi"]}
+    rec = {g: m[(g, "ROUTED_recall")] for g in ["English", "Arabic", "Mixed/Arabizi"]}
+    worst = min(auc, key=auc.get)
+    lab = "manual" if ref.startswith("gold") else "LLM-assisted"
+    return (f"Off-the-shelf English and Arabic classifiers, routed by script, did not miss more distress in mixed posts "
+            f"(recall {rec['Mixed/Arabizi']:.2f} vs {rec['English']:.2f} English and {rec['Arabic']:.2f} Arabic, {lab} labels); "
+            f"by threshold-free AUC the weakest group was {worst} posts ({auc[worst]:.2f}). "
+            if rec["Mixed/Arabizi"] >= min(rec["English"], rec["Arabic"]) else
+            f"Off-the-shelf English and Arabic classifiers, routed by script, recalled less distress in mixed posts "
+            f"({rec['Mixed/Arabizi']:.2f} vs {rec['English']:.2f} English, {rec['Arabic']:.2f} Arabic; {lab} labels). ")
+
+
 def build():
     ov = _read("data_overview.json")
     lang = _read("language_overview.csv")
@@ -138,10 +153,11 @@ def build():
         f"more often than other posts ({pct(mix['mean'])} vs {pct(mixN['mean'])}), mainly because they more often contain Arabic "
         f"script ({pct(ar['mean'])} vs {pct(arN['mean'])}); Arabizi is rare everywhere "
         f"(~{pct(lc['token_share_az'], 2)} of tokens) and does not distinguish them. "
-        + ("The manual-label check and the classifier test are reported below."
-           if gold_ok and mg_ok else
-           "Two steps are still pending and marked as such: agreement with 200 manual labels, and the test of whether "
-           "off-the-shelf English/Arabic classifiers miss distress more often in mixed text.")
+        + (_mg_summary(mg) if mg_ok else "")
+        + ("The manual-label check is reported below."
+           if gold_ok else
+           "Still pending, and marked as such: agreement with 200 manual labels (everything that depends on them is "
+           "recomputed automatically once they exist).")
     )
 
     # ---------------- RESULTS ----------------
@@ -307,13 +323,29 @@ def build():
                     cells.append(f"{r['estimate']:.2f} [{r['ci_low']:.2f}, {r['ci_high']:.2f}]")
             R.append(f"| {nm} | " + " | ".join(cells) + " |\n")
         npos = {g: int(m.loc[(g, "EN_recall"), "n_pos"]) for g in ["English", "Arabic", "Mixed/Arabizi"]}
-        R.append(f"\nDistress posts per group: {npos}. ")
+        R.append(f"\nDistress posts per group: English {npos['English']}, Arabic {npos['Arabic']}, "
+                 f"Mixed/Arabizi {npos['Mixed/Arabizi']}. ")
         tt = mgt[(mgt["reference"] == ref) & (mgt["system"] == "ROUTED")]
+        supported = any(r.ci_high < 0 for r in tt.itertuples())
         R.append("Routed system, recall on Mixed/Arabizi minus monolingual: " + "; ".join(
             f"{r.comparison.replace('Mixed/Arabizi minus ', 'vs ')} {pts(r.recall_diff)} {ci(r.ci_low, r.ci_high)}"
-            for r in tt.itertuples()) + ". The hypothesis (lower recall on mixed text) is "
-            + ("supported for this comparison." if any(r.ci_high < 0 for r in tt.itertuples()) else
-               "not supported by intervals that exclude zero here.") + "\n")
+            for r in tt.itertuples()) + ". **The hypothesis (lower recall on mixed text) is "
+            + ("supported for this comparison.**" if supported else "not supported.**") + " ")
+        auc = {g: m.loc[(g, "ROUTED_auc"), "estimate"] for g in ["English", "Arabic", "Mixed/Arabizi"]}
+        fpr_ar = m.loc[("Arabic", "AR_fpr"), "estimate"]
+        worst = min(auc, key=auc.get)
+        R.append(
+            f"Recall depends on each model's threshold (the Arabic sentiment model also flags {pct(fpr_ar)} of non-distress "
+            f"Arabic-script posts as negative), so the fairer comparison is the threshold-free AUC of the routed system: "
+            f"English {auc['English']:.2f}, Arabic {auc['Arabic']:.2f}, Mixed/Arabizi {auc['Mixed/Arabizi']:.2f}. "
+            f"The weakest group is **{worst}**"
+            + (", where off-the-shelf models are close to chance" if auc[worst] < 0.65 else "") + ". "
+            + ("Mixed posts here are mostly English with some Arabic script, which the English model can still read; "
+               "genuinely Arabizi-heavy posts are too rare in this corpus to test separately. "
+               if worst != "Mixed/Arabizi" else "")
+            + ("Caveat: these are LLM-assisted reference labels, which are themselves least reliable on Arabic-script "
+               "posts; label noise alone lowers the measured AUC there, so the manual labels are needed before reading "
+               "this as a model failure.\n" if not ref.startswith("gold") else "\n"))
     else:
         R.append("**Pending.** The code is ready (`src/model_gap.py`): an English emotion model "
                  "(`j-hartmann/emotion-english-distilroberta-base`, distress = sadness or fear) and a dialectal-Arabic "
