@@ -96,7 +96,8 @@ def load_silver():
     if not p.exists():
         return None
     lab = pd.read_parquet(p)
-    model = lab["model"].value_counts().idxmax()
+    from .llm_label import PRIMARY_MODEL
+    model = PRIMARY_MODEL if PRIMARY_MODEL in set(lab["model"]) else lab["model"].value_counts().idxmax()
     samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
     s = samp.merge(lab[lab["model"] == model][["sample_id", "llm_label", "llm_themes", "llm_conf"]], on="sample_id")
     s.attrs["model"] = model

@@ -10,7 +10,8 @@ Stages (in order):
   lexicon    trilingual loneliness/distress lexicon hits (+ expansion candidates)
   sample     stratified LLM sample (1,500) and the nested 200-post manual-labelling sheet
   llm        LLM-assisted labels (needs NVIDIA_KEY or GROQ_TOKEN; cached, so re-runs are free)
-  models     off-the-shelf EN / AR classifiers on the sample (needs `transformers` + model download)
+  models     off-the-shelf EN / AR classifiers on the sample (local `transformers`, or scores from
+             notebooks/colab_model_scores.ipynb placed in data/cache/)
   analysis   all tables in results/tables/
   figures    results/figures/*.png
 Stages that cannot run (missing key, missing labels, missing package) are skipped with a message;
@@ -52,11 +53,8 @@ def run(stage: str):
         else:
             print("SKIPPED: no NVIDIA_KEY / GROQ_TOKEN and no cached LLM labels")
     elif stage == "models":
-        try:
-            importlib.import_module("transformers")
-        except ImportError:
-            print("SKIPPED: `transformers` not installed (pip install -r requirements.txt)")
-            return
+        # uses cached scores, or data/cache/model_scores_by_text.csv.gz from notebooks/colab_model_scores.ipynb,
+        # or runs the two models locally if `transformers` is installed
         importlib.import_module("src.model_gap").main(os.environ.get("DEVICE", "cpu"))
     elif stage == "analysis":
         importlib.import_module("src.analysis").main()

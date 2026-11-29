@@ -60,17 +60,41 @@ def score_texts(texts: list[str], device: str = "cpu", batch: int = 16) -> pd.Da
     return pd.DataFrame(out)
 
 
-def run_models(device: str = "cpu"):
+COLAB_SCORES = CACHE / "model_scores_by_text.csv.gz"   # produced by notebooks/colab_model_scores.ipynb
+
+
+def _text_key(t: str) -> str:
+    import hashlib
+    return hashlib.sha256(t.encode("utf-8")).hexdigest()[:20]
+
+
+def run_models(device: str = "cpu") -> bool:
+    """Scores for the sample: cached > Colab file (joined by text hash) > local inference."""
     samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
     cache = CACHE / "model_scores.parquet"
     if cache.exists():
         sc = pd.read_parquet(cache)
         if set(sc["sample_id"]) >= set(samp["sample_id"]):
             print("using cached model scores")
-            return
+            return True
+    if COLAB_SCORES.exists():
+        col = pd.read_csv(COLAB_SCORES)
+        keyed = samp[["sample_id"]].assign(text_key=samp["text"].map(_text_key))
+        sc = keyed.merge(col, on="text_key", how="left").drop(columns="text_key")
+        missing = int(sc["EN_score"].isna().sum())
+        print(f"Colab scores joined by text hash; {missing} of {len(sc)} sample posts unmatched")
+        if missing == 0:
+            sc.to_parquet(cache, index=False)
+            return True
+    try:
+        import transformers  # noqa: F401
+    except ImportError:
+        print("SKIPPED: no model scores (run notebooks/colab_model_scores.ipynb or install transformers)")
+        return False
     sc = score_texts(samp["text"].tolist(), device=device)
     sc.insert(0, "sample_id", samp["sample_id"].to_numpy())
     sc.to_parquet(cache, index=False)
+    return True
 
 
 def _auc(y, s, w):
@@ -147,7 +171,8 @@ def evaluate(ref_name: str, df: pd.DataFrame, ref: str, weight: str | None, stra
 
 
 def main(device: str = "cpu"):
-    run_models(device)
+    if not run_models(device):
+        return
     samp = pd.read_parquet(PROCESSED / "llm_sample.parquet")
     sc = pd.read_parquet(CACHE / "model_scores.parquet")
     df = samp.merge(sc, on="sample_id")
@@ -161,7 +186,8 @@ def main(device: str = "cpu"):
     silver_path = PROCESSED / "llm_labels.parquet"
     if silver_path.exists():
         lab = pd.read_parquet(silver_path)
-        model = lab["model"].value_counts().idxmax()
+        from .llm_label import PRIMARY_MODEL
+        model = PRIMARY_MODEL if PRIMARY_MODEL in set(lab["model"]) else lab["model"].value_counts().idxmax()
         lab = lab[lab["model"] == model]
         s = df.merge(lab[["sample_id", "llm_label"]], on="sample_id")
         s["distress"] = s["llm_label"].isin(["loneliness", "other_distress"])

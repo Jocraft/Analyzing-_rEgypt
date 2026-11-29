@@ -24,6 +24,8 @@ import pandas as pd
 from .paths import CACHE, PROCESSED, ROOT
 
 PROMPT_VERSION = "v1"
+PRIMARY_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"   # used for all silver-label analyses
+SECOND_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"  # independent second labeller (agreement check)
 MAX_CHARS = 1200
 BATCH = 8
 LABELS = ("loneliness", "other_distress", "neither")
@@ -32,9 +34,11 @@ THEMES = ("family", "romantic_relationship", "marriage_pressure", "friendship_so
           "physical_health", "mental_health_treatment", "religion", "politics_country", "other")
 
 PROVIDERS = {
+    # Model choice (Nov 2026 NIM catalog) was made on 8 synthetic, hand-written posts (no real data):
+    # nemotron-3-ultra (thinking off) and nemotron-3.5-lightning both labelled 8/8 with valid JSON.
     "nim": dict(url="https://integrate.api.nvidia.com/v1", key_env="NVIDIA_KEY", min_interval=1.6,
-                models=["meta/llama-3.3-70b-instruct", "qwen/qwen2.5-72b-instruct",
-                        "meta/llama-3.1-70b-instruct", "mistralai/mistral-large-2-instruct"]),
+                models=["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-lightning-30b-a3b",
+                        "meta/llama-3.3-70b-instruct", "qwen/qwen2.5-72b-instruct"]),
     "groq": dict(url="https://api.groq.com/openai/v1", key_env="GROQ_TOKEN", min_interval=2.5,
                  models=["llama-3.3-70b-versatile", "meta-llama/llama-4-maverick-17b-128e-instruct",
                          "llama-3.1-70b-versatile"]),
@@ -131,9 +135,10 @@ class Client:
                 time.sleep(wait)
             self.last = time.time()
             try:
+                extra = {"chat_template_kwargs": {"enable_thinking": False}} if "nemotron" in self.model else {}
                 r = self.http.post(f"{self.url}/chat/completions", json=dict(
                     model=self.model, temperature=0, max_tokens=max_tokens,
-                    messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]))
+                    messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], **extra))
                 if r.status_code in (429, 500, 502, 503, 504):
                     time.sleep(min(60, 2 ** attempt * 3))
                     continue
@@ -199,7 +204,7 @@ def run(provider: str, max_requests: int, model: str | None = None, sample_file:
                 cache.put(dict(model=client.model, prompt_version=PROMPT_VERSION, key=k, **p))
         if n_req % 20 == 0:
             print(f"{n_req} requests, {min(b + BATCH, len(pending))}/{len(pending)} posts")
-    export(client.model)
+    export()
 
 
 def export(model: str | None = None):
