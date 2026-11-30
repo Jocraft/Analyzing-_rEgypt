@@ -241,6 +241,23 @@ def _strip_lead(s: str) -> str:
     return ("P" + s[i + 1:]) if i >= 0 else s
 
 
+def _overlabel_txt() -> str:
+    """Does the LLM over-label distress in posts with Arabic script? Answered from the manual labels."""
+    er = _read("C_llm_error_rates.csv")
+    if er is None:
+        return ", and the manual labels give the direct check (below).\n"
+    e = er.set_index(er["group"].astype(str))
+    if not {"True", "False"} <= set(e.index):
+        return ", and the manual labels give the direct check (below).\n"
+    t, f = e.loc["True"], e.loc["False"]
+    over = t["false_alarm_rate"] - f["false_alarm_rate"]
+    verdict = ("nor do the manual labels" if over < 0.05 else
+               "but the manual labels show more false alarms on posts with Arabic script")
+    return (f"; {verdict}: against them, the LLM's false-alarm rate is {pct(t['false_alarm_rate'])} on posts with Arabic "
+            f"script vs {pct(f['false_alarm_rate'])} without, while it misses distress more often on posts with Arabic "
+            f"script ({pct(t['miss_rate'])} vs {pct(f['miss_rate'])}).\n")
+
+
 def _gold_sentences(gold: dict, mg) -> tuple[str, str]:
     """Headline sentences 2 and 3 once manual labels exist (validation of the LLM labels; models vs the hand labels)."""
     kg = gold["kappa_3class"]
@@ -440,7 +457,7 @@ def build():
         f"{tp['n_pred_negative_checked']} posts checked), so **Arabizi results are noisy**; Arabic-script detection is "
         f"deterministic.\n")
 
-    R.append("\n### 2. Labels: lexicon, LLM and (pending) manual\n")
+    R.append("\n### 2. Labels: lexicon, LLM and " + ("manual" if gold_ok else "(pending) manual") + "\n")
     R.append(
         f"- **Lexicon** (`lexicon_summary.json`, corrected v2): {lexs['lex_L_core']['posts']:,} of {v['n_corpus']:,} posts "
         f"hit the core loneliness patterns and {lexs['lex_D_core']['posts']:,} the core distress patterns "
@@ -481,7 +498,7 @@ def build():
         f"Other distress is labelled far more often in Arabic-script posts "
         f"({pct(pv.loc[('Arabic', 'other_distress'), 'share'])}) than in English posts ({pct(pv.loc[('English', 'other_distress'), 'share'])}); "
         f"the spot check raised the possibility that part of this gap is LLM behaviour; the stricter-prompt check in Section 3 "
-        f"gives no sign of that, but only the manual labels can settle it.\n")
+        f"gives no sign of that" + (_overlabel_txt() if gold_ok else ", but only the manual labels can settle it.\n"))
     if gold_ok:
         kg, kb = gold["kappa_3class"], gold["kappa_binary_distress"]
         R.append(
@@ -523,8 +540,7 @@ def build():
              f"labelled posts). ")
     R.append(
         f"Adjusting for post length and period (logistic regression, `B_cs_adjusted_odds_ratios.csv`), distress posts have "
-        f"odds ratio {or_mix['odds_ratio']:.1f} {ci(or_mix['ci_low'], or_mix['ci_high'], scale=1)} of mixing languages and "
-        f"{or_ar['odds_ratio']:.1f} {ci(or_ar['ci_low'], or_ar['ci_high'], scale=1)} of containing Arabic script. "
+        f"odds ratio {orx(or_mix)} of mixing languages and {orx(or_ar)} of containing Arabic script. "
         f"Restricted to posts that use distress vocabulary (a topic-matched comparison with smaller weights), the mixing gap "
         f"is {pts(mixV['diff_vs_ref'])} {ci(mixV['diff_ci_low'], mixV['diff_ci_high'])} while the Arabic-script gap is "
         f"{pts(arV['diff_vs_ref'])} {ci(arV['diff_ci_low'], arV['diff_ci_high'])}. " + _loneliness_txt(cs) + "\n\n")
@@ -561,13 +577,16 @@ def build():
     else:
         R.append("**Reading:** the Arabic-script difference is not consistent across labellers or populations, so no "
                  "script-choice conclusion is drawn.\n")
+    if gold_ok and csg is not None:
+        g1 = csg[(csg["group"] != "neither") & csg["metric"].isin(["mixed_any", "has_ar"])]
+        gnm = {"other_distress": "other distress", "loneliness": "loneliness"}
+        mnm = {"mixed_any": "mixes >= 2 languages", "has_ar": "contains Arabic script"}
+        R.append(f"\n*Manual labels alone* (`C_cs_by_gold_label.csv`, n = {gold['n_gold']}, weighted; difference from "
+                 "posts labelled neither): " + "; ".join(
+            f"{gnm.get(r.group, r.group)}, {mnm[r.metric]}: {pts(r.diff_vs_ref)} {ci(r.diff_ci_low, r.diff_ci_high)}"
+            for r in g1.sort_values(["metric", "group"], ascending=[True, False]).itertuples()) + ".\n")
     R.append(_robustness_block())
     R.append(_sentence_block())
-    if gold_ok and csg is not None:
-        g1 = csg[(csg["group"] != "neither")]
-        R.append("\nOn the 200 manual labels (`C_cs_by_gold_label.csv`, weighted): " + "; ".join(
-            f"{r.group} vs neither, {r.metric}: {pts(r.diff_vs_ref)} {ci(r.diff_ci_low, r.diff_ci_high)}"
-            for r in g1[g1["metric"].isin(["mixed_any", "has_ar"])].itertuples()) + ".\n")
 
     R.append("\n### 4. What loneliness posts are about\n")
     if th is not None and len(th):
