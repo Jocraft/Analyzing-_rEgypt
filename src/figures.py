@@ -317,8 +317,9 @@ def fig_validation():
         ax.grid(axis="y", color=GRID, lw=0.8)
         ax.set_axisbelow(True)
     worst = min(groups, key=lambda x: kl[x]["kappa"])
-    fig.suptitle(f"Validation: the LLM labeller is least reliable on {worst.replace('Mixed/Arabizi', 'mixed-language')} posts",
-                 x=0.01, ha="left", fontsize=11.5, color=TEXT, fontweight="bold")
+    fig.suptitle(f"Validation: LLM vs the author's labels, by language (lowest agreement on "
+                 f"{worst.replace('Mixed/Arabizi', 'mixed-language')} posts)",
+                 x=0.01, ha="left", fontsize=11, color=TEXT, fontweight="bold")
     fig.text(0.01, 0.005, f"{g['n_gold']} posts labelled by the author; distress = loneliness or other distress. Small groups: "
              "read intervals, not points.", fontsize=7.2, color=TEXT2)
     fig.tight_layout(rect=(0, 0.03, 1, 1))

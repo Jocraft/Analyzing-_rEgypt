@@ -293,7 +293,7 @@ def _llm_error_analysis(j: pd.DataFrame, s: pd.DataFrame, B: int = 1000, seed: i
 
     1. Miss rate (LLM 'neither' when the author labelled distress) and false-alarm rate (LLM distress when the
        author labelled 'neither'), by language group and by whether the post contains Arabic script.
-    2. Misclassification-corrected distress prevalence among posts with / without Arabic script
+    2. Calibrated distress prevalence among posts with / without Arabic script (two-phase estimator below)
        (true = (observed - FPR) / (1 - FNR - FPR), rates estimated on the manual labels with +0.5 smoothing),
        and the implied odds ratio, with a bootstrap over both the manual labels and the LLM-labelled sample.
     """
@@ -310,33 +310,39 @@ def _llm_error_analysis(j: pd.DataFrame, s: pd.DataFrame, B: int = 1000, seed: i
                              false_alarm_rate=float(gn["ld"].mean()) if len(gn) else np.nan))
     _save(pd.DataFrame(rows), "C_llm_error_rates.csv")
 
+    # Two-phase (validation-subsample) calibration: within each cell (LLM label x contains Arabic script) the
+    # manual labels give the weighted probability that a post is truly distress; applying those to the shares
+    # of LLM labels in the full weighted sample gives calibrated prevalences. Unlike inverting error rates,
+    # this cannot leave [0, 1]. (An earlier version inverted error rates and became unstable with 200 labels.)
     s = s.assign(ld=s["llm_label"] != "neither")
+    if "gold_weight" not in j.columns:
+        raise RuntimeError("gold weights missing")
     rng = np.random.default_rng(seed)
 
-    def rates(d):
-        gd, gn = d[d["gd"]], d[~d["gd"]]
-        return ((~gd["ld"]).sum() + 0.5) / (len(gd) + 1), (gn["ld"].sum() + 0.5) / (len(gn) + 1)
-
-    def corrected(sil, gold):
+    def calibrated(sil, gold):
         res = {}
         for has in (True, False):
             x = sil[sil["has_ar"] == has]
-            p = float((x["weight"] * x["ld"]).sum() / x["weight"].sum())
-            fnr, fpr = rates(gold[gold["has_ar"] == has])
-            res[has] = (float(np.clip((p - fpr) / (1 - fnr - fpr), 1e-4, 0.9999)), p)
+            p_ld = float((x["weight"] * x["ld"]).sum() / x["weight"].sum())
+            pv = {}
+            for ld in (True, False):
+                gg = gold[(gold["has_ar"] == has) & (gold["ld"] == ld)]
+                pv[ld] = float((gg["gold_weight"] * gg["gd"]).sum() / gg["gold_weight"].sum()) if len(gg) else np.nan
+            res[has] = (p_ld * pv[True] + (1 - p_ld) * pv[False], p_ld)
         ta, tn = res[True][0], res[False][0]
         return dict(observed_with_ar=res[True][1], observed_without_ar=res[False][1],
-                    corrected_with_ar=ta, corrected_without_ar=tn, odds_ratio=(ta / (1 - ta)) / (tn / (1 - tn)))
+                    calibrated_with_ar=ta, calibrated_without_ar=tn, difference=ta - tn)
 
     def rs(df, by):
         return pd.concat([d.sample(len(d), replace=True, random_state=int(rng.integers(1 << 31))) for _, d in df.groupby(by)])
 
-    point = corrected(s, j)
-    boot = pd.DataFrame([corrected(rs(s, "stratum"), rs(j, "has_ar")) for _ in range(B)])
+    point = calibrated(s, j)
+    boot = pd.DataFrame([calibrated(rs(s, "stratum"), rs(j, "stratum")) for _ in range(B)])
     out = {k: dict(estimate=v, ci95=[float(boot[k].quantile(.025)), float(boot[k].quantile(.975))]) for k, v in point.items()}
-    out["share_bootstrap_odds_ratio_above_1"] = float((boot["odds_ratio"] > 1).mean())
-    out["note"] = ("distress = loneliness or other distress; LLM error rates estimated on the manual labels "
-                   "(unweighted, +0.5 smoothing); prevalence weighted to the corpus")
+    out["share_bootstrap_difference_above_0"] = float((boot["difference"] > 0).mean())
+    out["method"] = ("two-phase calibration: P(manual distress | LLM label, contains Arabic script) from the manual labels "
+                     "(design-weighted), applied to the weighted LLM-labelled sample; stratified bootstrap of both")
+    out["note"] = "distress = loneliness or other distress; prevalence = share of r/Egypt text posts"
     (TABLES / "C_corrected_arabic.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
 
 

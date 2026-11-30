@@ -2,38 +2,39 @@
   "observed_with_ar": {
     "estimate": 0.1885943489772863,
     "ci95": [
-      0.16483056078384598,
-      0.21307594080133455
+      0.16707268581321252,
+      0.2124158857310023
     ]
   },
   "observed_without_ar": {
     "estimate": 0.05577988284540081,
     "ci95": [
-      0.04417879620879157,
-      0.06725048616161881
+      0.04447103112504441,
+      0.06819104410011509
     ]
   },
-  "corrected_with_ar": {
-    "estimate": 0.0733083492431158,
+  "calibrated_with_ar": {
+    "estimate": 0.3006909719093086,
     "ci95": [
-      0.0001,
-      0.24082622429121645
+      0.2120704488453998,
+      0.42343533465499056
     ]
   },
-  "corrected_without_ar": {
-    "estimate": 0.032098582756807006,
+  "calibrated_without_ar": {
+    "estimate": 0.16258157806178625,
     "ci95": [
-      0.004504285382673995,
-      0.054903803323596116
+      0.04980763487188331,
+      0.317207743386805
     ]
   },
-  "odds_ratio": {
-    "estimate": 2.3854123219314927,
+  "difference": {
+    "estimate": 0.13810939384752235,
     "ci95": [
-      0.002013556330312737,
-      22.70294567085696
+      -0.03178420535460332,
+      0.3035705239660914
     ]
   },
-  "share_bootstrap_odds_ratio_above_1": 0.655,
-  "note": "distress = loneliness or other distress; LLM error rates estimated on the manual labels (unweighted, +0.5 smoothing); prevalence weighted to the corpus"
+  "share_bootstrap_difference_above_0": 0.954,
+  "method": "two-phase calibration: P(manual distress | LLM label, contains Arabic script) from the manual labels (design-weighted), applied to the weighted LLM-labelled sample; stratified bootstrap of both",
+  "note": "distress = loneliness or other distress; prevalence = share of r/Egypt text posts"
 }

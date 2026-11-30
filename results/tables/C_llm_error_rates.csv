@@ -1,6 +1,6 @@
 by,group,n,n_gold_distress,n_gold_neither,missed,false_alarms,miss_rate,false_alarm_rate
-lang_group,English,37,22,15,5,0,0.2273,0.0000
-lang_group,Arabic,35,17,18,3,1,0.1765,0.0556
-lang_group,Mixed/Arabizi,30,12,18,5,4,0.4167,0.2222
-has_ar,False,36,21,15,4,0,0.1905,0.0000
-has_ar,True,66,30,36,9,5,0.3000,0.1389
+lang_group,English,68,36,32,8,2,0.2222,0.0625
+lang_group,Arabic,67,36,31,10,2,0.2778,0.0645
+lang_group,Mixed/Arabizi,65,27,38,10,4,0.3704,0.1053
+has_ar,False,69,36,33,7,2,0.1944,0.0606
+has_ar,True,131,63,68,21,6,0.3333,0.0882
